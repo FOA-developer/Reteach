@@ -1,1 +1,41 @@
 @import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+
+@theme {
+  --font-display: "Bricolage Grotesque Variable", sans-serif;
+  --font-body: "Atkinson Hyperlegible", sans-serif;
+  --color-ink: #17224d;
+  --color-soft: #4c5779;
+  --color-page: #e9eef7;
+  --color-sheet: #ffffff;
+  --color-rule: #b9c5de;
+  --color-pen: #2440b3;
+  --color-pen-dark: #18307f;
+  --color-marker: #ffe45c;
+  --color-wash: #f3f6fc;
+}
+
+/* Reading comfort is set on <html> from the student's own settings. */
+:root { --reading-size: 1.1875rem; --reading-line: 1.6; --reading-gap: 0; }
+:root[data-text="large"] { --reading-size: 1.375rem; }
+:root[data-text="largest"] { --reading-size: 1.625rem; }
+:root[data-spacing="roomy"] { --reading-line: 1.95; --reading-gap: 0.02em; }
+
+body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.55; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; text-wrap: balance; }
+button, summary, label, select { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--color-pen); outline-offset: 3px; }
+h1:focus { outline: none; }
+
+.reading { font-size: var(--reading-size); line-height: var(--reading-line); letter-spacing: var(--reading-gap); white-space: pre-line; overflow-wrap: break-word; }
+
+/* The tutor's highlighter: used only where Reteach changed something for you. */
+.highlight { background: var(--color-marker); box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 0.12em 0.35em; line-height: 1.75; }
+@keyframes draw { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+@media (prefers-reduced-motion: no-preference) {
+  .highlight { background: linear-gradient(var(--color-marker), var(--color-marker)) no-repeat; background-size: 100% 100%; animation: draw 500ms ease-out; }
+}
+@media (forced-colors: active) { .highlight { border: 2px solid; } }

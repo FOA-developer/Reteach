@@ -1,0 +1,45 @@
+// Made-up replies for "npm run dev:practice". They follow the real shapes so every
+// screen can be tested for free. They are not lessons, and never run in production.
+export function fakeReply(task, content) {
+  const text = typeof content === 'string' ? content : ''
+  const heading = /<material[^>]*>\n([\s\S]*?)\n<\/material>/.exec(text)?.[1] ?? ''
+  if (task === 'outline') {
+    const count = (text.match(/^\[\d+\]/gm) ?? []).length
+    const topics = Array.from({ length: Math.min(count, 4) }, (_, i) => ({ title: `Practice topic ${i + 1}`, sourceHeading: `Part ${i + 1}`, firstBlock: i, lastBlock: i, prerequisites: [] }))
+    return { topics }
+  }
+  if (task === 'teach') {
+    const n = (/already tried: (.*)/.exec(text)?.[1] ?? 'none') === 'none' ? 1 : text.split('already tried: ')[1].split('\n')[0].split(',').length + 1
+    return {
+      card: `**Practice card ${n}.** This is stand-in text, not a real lesson. Your notes say: ${heading.slice(0, 120)}`,
+      keyTerm: 'practice', checkQuestion: `Practice question ${n}: which option is right?`,
+      correctOption: 'This one is right', wrongOptions: ['Not this one', 'Nor this one', 'Not this either'],
+      hints: ['Practice hint one.', 'Practice hint two: read the options.'], expectedPoints: ['Practice point one', 'Practice point two'],
+    }
+  }
+  if (task === 'style') {
+    const lines = text.split('\n').filter((l) => l.trim().length > 14 && !l.startsWith('<'))
+    return {
+      questions: lines.map((l) => ({
+        text: l, type: /distinguish|compare|difference/i.test(l) ? 'compare' : /define|what is/i.test(l) ? 'define' : 'explain',
+        verb: /[a-z]{4,}/i.exec(l)?.[0].toLowerCase() ?? '', parts: /\(b\)/.test(l) ? 2 : 1, marks: Number(/(\d+) marks/.exec(l)?.[1]) || null,
+      })),
+      structure: 'Practice text: how the questions are built.', difficulty: 'Practice text: the thinking they need.',
+    }
+  }
+  if (task === 'questions') {
+    const styled = text.includes('<past_questions>')
+    const count = (text.match(/<material/g) ?? []).length
+    return {
+      questions: Array.from({ length: 4 }, (_, i) => ({
+        question: styled ? `Practice question ${i + 1} in your lecturer’s style: (a) distinguish, (b) explain.` : `Practice question ${i + 1}: what is this topic?`,
+        type: styled ? 'compare' : 'define', marks: styled ? 10 : 5, markingPoints: ['Practice point one', 'Practice point two'],
+        topicIndexes: [i % count], styleReason: styled ? 'Practice reason.' : '', matchedQuestion: styled ? 0 : null,
+      })),
+    }
+  }
+  if (task === 'past') return { covered: !/not covered/i.test(text), topicIndexes: [0], markingPoints: ['Practice point one', 'Practice point two'], marks: 10 }
+  if (task === 'mark') return { feedback: 'Practice feedback. A real reply would comment on your answer.', pointsHit: [0] }
+  if (task === 'transcribe') return { text: 'Practice text, as if read from your photo.\n\nIt has two short paragraphs so that you can test the next step without cost.' }
+  return { hint: `Practice hint for ${task}.` }
+}
