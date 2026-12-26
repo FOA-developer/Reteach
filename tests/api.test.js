@@ -127,7 +127,7 @@ test('marking: the app works out hit and missed points', async () => {
 })
 
 test('a copied past question is rejected and asked for again', async () => {
-  const q = (question) => ({ question, type: 'compare', marks: 10, markingPoints: ['a'], topicIndexes: [0, 1], styleReason: 'r', matchedQuestion: 0 })
+  const q = (question) => ({ question, type: 'compare', marks: 10, markingPoints: ['a'], topicIndexes: [0, 1], styleReason: 'r' })
   const style = { questions: [{ text: 'Distinguish between price and cost. (10 marks)', type: 'compare', verb: 'distinguish', parts: 1, marks: 10 }], structure: '', difficulty: '' }
   replies = [{ questions: [q('1. Distinguish between price and cost (10 marks)')] }, { questions: [q('Distinguish between supply and demand.')] }]
   const { body } = await post('questions', { topics: [{ id: 'a', ...ownTopic }, { id: 'b', ...ownTopic }], style, count: 1 })
@@ -185,4 +185,14 @@ test('past questions: marked from the notes, or honestly refused', async () => {
   const no = await call({ question: 'Explain inflation.', topics })
   assert.equal(no.status, 422)
   assert.match(no.body.error, /don’t cover/)
+})
+
+test('questions copy the lecturer’s most common kind, from a different topic', async () => {
+  const { chooseShapes } = await import('../api/questions.js')
+  for (const t of SAMPLE_TOPICS) {
+    const [first] = chooseShapes(SAMPLE_PAST_QUESTIONS, [t], 1)
+    assert.equal(SAMPLE_PAST_QUESTIONS[first].type, 'compare')
+  }
+  assert.notEqual(chooseShapes(SAMPLE_PAST_QUESTIONS, [SAMPLE_TOPICS[0]], 1)[0], 0)
+  assert.deepEqual(chooseShapes([], [SAMPLE_TOPICS[0]], 2), [])
 })

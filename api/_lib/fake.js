@@ -34,7 +34,7 @@ export function fakeReply(task, content) {
       questions: Array.from({ length: 4 }, (_, i) => ({
         question: styled ? `Practice question ${i + 1} in your lecturer’s style: (a) distinguish, (b) explain.` : `Practice question ${i + 1}: what is this topic?`,
         type: styled ? 'compare' : 'define', marks: styled ? 10 : 5, markingPoints: ['Practice point one', 'Practice point two'],
-        topicIndexes: [i % count], styleReason: styled ? 'Practice reason.' : '', matchedQuestion: styled ? 0 : null,
+        topicIndexes: [i % count], styleReason: styled ? 'Practice reason.' : '',
       })),
     }
   }

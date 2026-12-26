@@ -37,6 +37,7 @@ Marking points:\n${markingPoints.map((p, i) => `[${i}] ${p}`).join('\n')}
         content: content.slice(0, content.indexOf('<student_answer>')),
         system: `Answer the exam question yourself, as a strong student would in the exam hall.
 - Use only facts from the material. Make every marking point.
+- If the question wants an example and the material has none, give a simple everyday one and write (own example) after it.
 - "answer" holds the answer and nothing else: no advice, plan or comments.`,
         check(out) { if (!out.answer.trim()) throw new Error('the answer was empty'); return out },
       })
