@@ -11,3 +11,5 @@ dist/
 
 # Copied from pdfjs-dist by vite.config.js
 public/pdfjs/
+
+BUILD_SPEC
