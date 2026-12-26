@@ -83,6 +83,7 @@ export function UploadProvider({ children }) {
       const total = doc.numPages
       const unread = []
       const unused = []
+      const skipped = []
       for (let from = material().pagesRead ?? 0; from < total;) {
         const to = Math.min(total, from + PART)
         const part = await readPages(doc, from + 1, to, say, patiently)
@@ -90,6 +91,7 @@ export function UploadProvider({ children }) {
         check()
         await commit('growMaterial', { courseId: job.courseId, materialId: job.id, from, to, topics: found.topics })
         unread.push(...part.unread)
+        skipped.push(...part.skipped)
         unused.push(...found.unusedPages)
         update(job.id, { pagesRead: to })
         from = to
@@ -102,6 +104,7 @@ export function UploadProvider({ children }) {
         throw new Error('We couldn’t find anything to teach in this PDF.')
       }
       const list = (pages) => (pages.length > 12 ? `${pages.slice(0, 12).join(', ')} and ${pages.length - 12} more` : pages.join(', '))
+      if (skipped.length) warnings.push(`We skipped page ${list(skipped)}: contents, preface, index or references.`)
       if (unused.length) warnings.push(`Nothing was made from page ${list(unused)}.`)
       if (unread.length) warnings.push(`We couldn’t look at the pictures on page ${list(unread)}.`)
       if (keeping) {

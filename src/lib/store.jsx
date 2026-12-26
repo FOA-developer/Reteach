@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLE_COURSE } from '../../shared/sample.js'
-import { picturesIn } from '../../shared/source.js'
+import { picturesIn, withoutListTopics } from '../../shared/source.js'
 import { DEFAULT_PROFILE } from './engine.js'
 import { clearDevice, removeAllPdfs, removePdfs, removePictures, savePdf } from './fileStore.js'
 import { cloudRepo, localRepo, sampleStore } from './repo.js'
@@ -72,6 +72,8 @@ export function StoreProvider({ children }) {
         }
       }
       if (!current) return
+      // Counts what was hidden, so new topics still get a later position.
+      loaded = { ...loaded, courses: loaded.courses.map((c) => { const topics = withoutListTopics(c.topics); return { ...c, topics, hidden: c.topics.length - topics.length } }) }
       stateRef.current = loaded
       setState(loaded)
       setLoading(false)
@@ -84,7 +86,10 @@ export function StoreProvider({ children }) {
   }, [authReady, repo, user, reload])
 
   // New topics go after the ones already there.
-  const withOffset = (value) => ({ ...value, offset: stateRef.current.courses.find((c) => c.id === value.courseId)?.topics.length ?? 0 })
+  const withOffset = (value) => {
+    const course = stateRef.current.courses.find((c) => c.id === value.courseId)
+    return { ...value, offset: (course?.topics.length ?? 0) + (course?.hidden ?? 0) }
+  }
 
   // Saves first and shows after. Background reading needs to know a part is safe
   // before it moves on. Throws if it could not be saved.

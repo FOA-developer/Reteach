@@ -1,4 +1,4 @@
-import { figureText, pageMark, pictureMark } from '../../shared/source.js'
+import { figureText, pageMark, pictureMark, teachesNothing } from '../../shared/source.js'
 import { callApi } from './api.js'
 import { shrinkPhoto } from './photos.js'
 
@@ -136,7 +136,7 @@ export async function readPages(doc, first, last, say = () => {}, patiently = (w
     const lines = await pageLines(page)
     const entry = { page: n, text: linesToText(lines), figures: [] }
     pages.push(entry)
-    if (await needsLook(page, lines, entry.text)) look.push(entry)
+    if (!teachesNothing(entry.text) && await needsLook(page, lines, entry.text)) look.push(entry)
     page.cleanup()
   }
   const batches = []
@@ -165,9 +165,10 @@ export async function readPages(doc, first, last, say = () => {}, patiently = (w
       unread.push(...batch.map((p) => p.page))
     }
   })
-  const text = pages.map((p) => [pageMark(p.page), p.text, ...p.figures.map((f) => `\n[${f.kind}: ${f.title}]\n${f.content.replace(/\n\s*\n/g, '\n')}\n`)].join('\n')).join('\n')
-  const empty = pages.every((p) => p.text.replace(/\s/g, '').length < 20 && !p.figures.length)
-  return { text, empty, unread: unread.sort((a, b) => a - b) }
+  // Checked after looking too, because a scanned page has no text until then.
+  const skipped = pages.filter((p) => teachesNothing(p.text)).map((p) => p.page)
+  const text = pages.filter((p) => !skipped.includes(p.page)).map((p) => [pageMark(p.page), p.text, ...p.figures.map((f) => `\n[${f.kind}: ${f.title}]\n${f.content.replace(/\n\s*\n/g, '\n')}\n`)].join('\n')).join('\n')
+  return { text, skipped, unread: unread.sort((a, b) => a - b) }
 }
 
 const toBlob = (base64) => new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })

@@ -122,3 +122,38 @@ export function locate(question, source) {
   }
   return best
 }
+
+// Contents pages and the index name every topic but teach none of them. A preface or
+// a list of references is no better. They are found by their shape, so they never become cards.
+const LEADER = /(?:[.·…]\s*){4,}\s*(?:\d+|[ivxlc]+)\s*$/i // "Quadratic Equations . . . . . 310"
+const NUMBERED = /^\s*(?:chapter\s+|part\s+|appendix\s+)?(?:\d+|[A-Z])(?:\.\d+)*\.?\s+\S.*\s\d{1,4}\s*$/i // "9.8 Quadratic Equations 310"
+const INDEXED = /^\s*[^\d\s].*?,\s*\d{1,4}(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d{1,4}(?:\s*[-–]\s*\d+)?)*\s*,?\s*$/ // "crossover, 50, 109"
+const FRONT = /^(?:\S{1,6}\s+)?(?:preface|foreword|dedication|acknowledge?ments?|about the (?:book|authors?))(?:\s+\S{1,6})?$/i
+const REFERENCES = /^(?:\S{1,6}\s+)?(?:references|bibliography)(?:\s+\S{1,6})?$/i
+export function teachesNothing(text) {
+  const all = text.split('\n').map((l) => l.trim()).filter(Boolean)
+  // Descriptions of figures don't count, only the page's own words.
+  const figure = all.findIndex(isFigure)
+  const lines = figure > 0 ? all.slice(0, figure) : all
+  if (!lines.length) return false
+  const share = (re) => lines.filter((l) => re.test(l)).length / lines.length
+  if (share(LEADER) >= 0.4 || FRONT.test(lines[0])) return true
+  // "References" can also be a lesson, in C++ for example, so the entries must look like references.
+  if (REFERENCES.test(lines[0]) && lines.filter((l) => /^\[?\d+[\].]\s|\b(?:19|20)\d\d\b/.test(l)).length >= 3) return true
+  if (lines.length < 6) return false
+  const heading = lines.slice(0, 4).join('\n')
+  // Without the dots, page numbers that only ever go up tell a contents list from a table.
+  const numbers = lines.filter((l) => NUMBERED.test(l)).map((l) => Number(/(\d+)$/.exec(l)[1]))
+  const rising = numbers.every((n, i) => !i || n >= numbers[i - 1]) && numbers.at(-1) > numbers[0]
+  if (rising && share(NUMBERED) >= (/^(table of )?contents$/im.test(heading) ? 0.4 : 0.6)) return true
+  return lines.length >= 15 && share(INDEXED) >= (/^index$/im.test(heading) ? 0.4 : 0.6)
+}
+
+// Removes topics made only from such pages, for material read before the app knew to skip them.
+export function withoutListTopics(topics) {
+  const pages = new Map()
+  const key = (t, page) => `${t.materialId}:${page}`
+  for (const t of topics) for (const s of t.segments ?? []) if (s.page && !isFigure(s.text)) pages.set(key(t, s.page), (pages.get(key(t, s.page)) ?? new Set()).add(s.text))
+  const empty = new Set([...pages].filter(([, texts]) => teachesNothing([...texts].join('\n'))).map(([k]) => k))
+  return topics.filter((t) => !t.segments?.length || !t.segments.every((s) => s.page && empty.has(key(t, s.page))))
+}

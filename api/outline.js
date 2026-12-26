@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { askForJson } from './_lib/claude.js'
 import { route } from './_lib/route.js'
 import { TOPIC_LIMIT } from './_lib/text.js'
+import { teachesNothing } from '../shared/source.js'
 
 const Outline = z.object({
   topics: z.array(z.object({
@@ -31,12 +32,13 @@ export default route({
 - A topic is a group of closely related ideas, usually 2 to 8 cards. Give as many topics as the material needs.
 - A card teaches ONE idea. Give code, each important diagram and each table its own card.
 - blocks lists where the card's idea is found, usually 1 to 3 blocks. Include the diagram or code block it relies on.
+- A card needs blocks that EXPLAIN its idea. A list that only names topics teaches nothing: table of contents, chapter outline, "in this chapter" list, learning objectives, index, preface, references. Put those blocks in skipped, even when they name important topics.
 - Every block is either used by a card or listed in skipped.
 - Titles are short and specific, such as "Why insertion at the head is O(1)", not "Introduction".`,
       content: `<material>\n${blocks.map((b, i) => `[${i}]${b.page ? ` (page ${b.page})` : ''} ${b.text}`).join('\n')}\n</material>`,
       check(r) {
         const topics = r.topics
-          .map((t) => ({ ...t, parts: t.parts.map((p) => ({ title: p.title.trim(), blocks: [...new Set(p.blocks)].filter((i) => blocks[i]).sort((a, b) => a - b).slice(0, 6) })).filter((p) => p.title && p.blocks.length) }))
+          .map((t) => ({ ...t, parts: t.parts.map((p) => ({ title: p.title.trim(), blocks: [...new Set(p.blocks)].filter((i) => blocks[i]).sort((a, b) => a - b).slice(0, 6) })).filter((p) => p.title && p.blocks.some((i) => !teachesNothing(blocks[i].text))) }))
           .filter((t) => t.title.trim() && t.parts.length)
         if (!topics.length && r.skipped.length < blocks.length) throw new Error('no topic had cards with valid block numbers')
         return { ...r, topics }
