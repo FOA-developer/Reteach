@@ -39,6 +39,7 @@ export function fakeReply(task, content) {
     }
   }
   if (task === 'past') return { covered: !/not covered/i.test(text), topicIndexes: [0], markingPoints: ['Practice point one', 'Practice point two'], marks: 10 }
+  if (task === 'answer') return { answer: 'Practice model answer.' }
   if (task === 'mark') return { feedback: 'Practice feedback. A real reply would comment on your answer.', pointsHit: [0] }
   if (task === 'transcribe') return { text: 'Practice text, as if read from your photo.\n\nIt has two short paragraphs so that you can test the next step without cost.' }
   return { hint: `Practice hint for ${task}.` }

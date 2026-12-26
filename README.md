@@ -32,7 +32,8 @@ The request limits are counted in memory, so on serverless hosting each copy cou
 
 1. Make a Supabase project. Paste `supabase/schema.sql` into its SQL editor and run it once.
 2. Put the project URL and the publishable key (`sb_publishable_...`) in `.env.local`. The secret key is not used.
-3. Under Auth, choose whether new accounts must confirm their email. Supabase's built-in email sends only 2 messages an hour, so for a demo either turn confirmation off or connect your own email service.
+3. Under Auth, URL Configuration, set the Site URL to your live address, so links in emails (new accounts, password resets) open your site.
+4. Under Auth, choose whether new accounts must confirm their email. Supabase's built-in email sends only 2 messages an hour, so for a demo either turn confirmation off or connect your own email service.
 
 Free Supabase projects pause after about 7 days of low activity. Without Supabase, work is saved in the browser only, and **anyone who can open the site can use the AI with their own notes**, so set it up before sharing a live link.
 

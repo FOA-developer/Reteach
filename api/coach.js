@@ -7,9 +7,9 @@ const HINT_RULES = {
   1: 'Explain in one or two sentences what the question is asking the student to do. Give no content.',
   2: 'Suggest a short structure for the answer. Do not fill it in.',
   3: 'Point to the exact part of the material to reread. Do not state the answer.',
-  4: 'Write only the model answer itself, as a strong student would write it in the exam. Use only the material and cover every marking point. No advice, no introduction, no comments to the student.',
 }
 const Hint = z.object({ hint: z.string() })
+const ModelAnswer = z.object({ answer: z.string().describe('The finished exam answer, in full sentences') })
 const Marking = z.object({
   feedback: z.string().describe('Two or three warm sentences: what works, then the one most useful improvement'),
   pointsHit: z.array(z.number().int()).describe('Numbers of the marking points the answer clearly makes, in any wording'),
@@ -31,6 +31,17 @@ export default route({
 Marking points:\n${markingPoints.map((p, i) => `[${i}] ${p}`).join('\n')}
 <student_answer>\n${answer.trim() || '(nothing written yet)'}\n</student_answer>`
 
+    if (hintLevel === 4) {
+      const { answer: hint } = await askForJson({
+        task: 'answer', maxTokens: 2500, schema: ModelAnswer,
+        content: content.slice(0, content.indexOf('<student_answer>')),
+        system: `Answer the exam question yourself, as a strong student would in the exam hall.
+- Use only facts from the material. Make every marking point.
+- "answer" holds the answer and nothing else: no advice, plan or comments.`,
+        check(out) { if (!out.answer.trim()) throw new Error('the answer was empty'); return out },
+      })
+      return { hint }
+    }
     if (hintLevel > 0) {
       return askForJson({
         task: `hint${hintLevel}`, maxTokens: 2500, schema: Hint, content,
