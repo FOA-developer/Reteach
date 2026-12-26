@@ -91,7 +91,7 @@ function Page({ page, id, view, extra }) {
     const course = store.findCourse(id)
     if (course) {
       if (view === 'material' && id !== 'sample') return <Material course={course} />
-      if (view === 'style') return <Style course={course} />
+      if (view === 'style') return <Style key={`${id}/${extra ?? ''}`} course={course} adding={extra === 'add'} />
       if (view === 'past') return <Past key={id} course={course} />
       if (view === 'exam') return <ExamPage key={id} course={course} />
       if (view === 'session') return <Session key={`${id}/${extra ?? ''}`} course={course} topicId={extra} />

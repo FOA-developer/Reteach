@@ -62,11 +62,11 @@ export function WhyThis({ question }) {
   )
 }
 
-export default function Style({ course }) {
+export default function Style({ course, adding = false }) {
   const { change } = useStore()
   const sample = course.id === 'sample'
   const [text, setText] = useState(course.pastQuestions)
-  const [editing, setEditing] = useState(!course.style)
+  const [editing, setEditing] = useState(!course.style || (adding && !sample))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -81,7 +81,7 @@ export default function Style({ course }) {
   }
   return (
     <div className="space-y-6 pt-4">
-      <StepHeading>Your lecturer’s style</StepHeading>
+      <StepHeading>{editing && course.style ? 'Add more past questions' : 'Your lecturer’s style'}</StepHeading>
       {busy ? <Loading>Reading the questions and labelling each one…</Loading> : editing || !course.style ? (
         <>
           {sample ? (
@@ -89,18 +89,19 @@ export default function Style({ course }) {
           ) : (
             <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={30_000} pdf />
           )}
+          {course.style && !sample && <p>The questions you already added are in the box. New ones from a PDF or photos go after them, and you can type or paste too.</p>}
           {error && <ErrorNote onRetry={learn}>{error}</ErrorNote>}
           <div className="flex flex-wrap gap-3">
-            <Button disabled={text.trim().length < 15} onClick={learn}>Find the style</Button>
+            <Button disabled={text.trim().length < 15} onClick={learn}>{course.style ? 'Save the questions' : 'Find the style'}</Button>
             {course.style && <Button kind="quiet" onClick={() => { setText(course.pastQuestions); setEditing(false) }}>Cancel</Button>}
           </div>
         </>
       ) : (
         <>
           <StyleCard style={course.style} />
+          {!sample && <Button kind="secondary" onClick={() => setEditing(true)}>Add more past questions</Button>}
           {course.topics.length > 0 && <Sheet className="space-y-3"><h2 className="text-xl">Try the real ones</h2><p>Pick a past question and answer it. We mark it and show the correct answer for anything you miss.</p><LinkButton to={`course/${course.id}/past`}>Practise the past questions</LinkButton></Sheet>}
           {course.topics.length > 0 && <Compare course={course} />}
-          {!sample && <Button kind="quiet" className="!px-0" onClick={() => setEditing(true)}>Change the past questions</Button>}
         </>
       )}
       <p className="text-soft">This is practice in your lecturer’s style. It does not predict what will come up.</p>

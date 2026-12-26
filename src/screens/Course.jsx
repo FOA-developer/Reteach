@@ -158,7 +158,10 @@ export default function Course({ course }) {
             <h2 className="text-2xl">Your lecturer’s style</h2>
             {summary ? <><p className="text-lg font-bold">{summary.headline}</p><p>{summary.parts}</p></>
               : <p>{sample ? 'This course comes with ten past questions. See what the lecturer tends to ask.' : 'Add past questions and your practice will be written the way your lecturer writes.'}</p>}
-            <LinkButton kind="secondary" to={`${base}/style`}>{summary ? 'See the style and compare' : sample ? 'Look at the past questions' : 'Add past questions'}</LinkButton>
+            <div className="flex flex-wrap gap-3">
+              <LinkButton kind="secondary" to={`${base}/style`}>{summary ? 'See the style and compare' : sample ? 'Look at the past questions' : 'Add past questions'}</LinkButton>
+              {summary && !sample && <LinkButton kind="secondary" to={`${base}/style/add`}>Add more past questions</LinkButton>}
+            </div>
           </Sheet>
 
           <Sheet className="space-y-4">

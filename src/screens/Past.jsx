@@ -68,6 +68,7 @@ export default function Past({ course }) {
       <p>These are the exact questions you uploaded. Answer in your own words, and we’ll mark it against your notes and show you the correct answer for anything you miss.</p>
       {tried > 0 && <p role="status" className="text-lg font-bold">{correct} of {questions.length} answered well so far.</p>}
       <Button onClick={() => open(Math.max(0, next), true)}>{!tried ? 'Start from the first' : next < 0 ? 'Go through them again' : `Carry on from question ${next + 1}`}</Button>
+      {course.id !== 'sample' && <div><LinkButton kind="secondary" to={`${base}/style/add`}>Add more past questions</LinkButton></div>}
       <h2 className="text-xl">Or pick one</h2>
       <ol className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-sheet">
         {questions.map((q, i) => {
