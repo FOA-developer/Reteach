@@ -1,0 +1,10 @@
+# Secrets: never commit any .env file. Only the blank template is allowed.
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+.vercel/
+*.log
+.DS_Store
