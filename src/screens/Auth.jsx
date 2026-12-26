@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { go } from '../lib/router.js'
 import { useStore } from '../lib/store.jsx'
 import { supabase } from '../lib/supabase.js'
-import { Button, ErrorNote, Field, inputClass, LinkButton, StepHeading } from '../ui/ui.jsx'
+import { Button, ErrorNote, Field, inputClass, LinkButton, PasswordInput, StepHeading } from '../ui/ui.jsx'
 
 const MESSAGES = {
   invalid_credentials: 'That email and password don’t match. Check both and try again.',
@@ -70,7 +70,7 @@ export default function Auth({ mode }) {
       {signup && <p>Your courses and progress will be there on any device.</p>}
       <Field label="Email"><input className={inputClass} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
       {!reset && <Field label="Password" hint={signup ? 'At least 8 characters' : undefined}>
-        <input className={inputClass} type="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>}
       {error && <ErrorNote>{error}</ErrorNote>}
       <Button type="submit" disabled={busy}>{busy ? 'One moment…' : reset ? 'Email me a link' : signup ? 'Make my account' : 'Log in'}</Button>

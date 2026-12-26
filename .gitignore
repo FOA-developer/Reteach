@@ -8,3 +8,6 @@ dist/
 .vercel/
 *.log
 .DS_Store
+
+# Copied from pdfjs-dist by vite.config.js
+public/pdfjs/

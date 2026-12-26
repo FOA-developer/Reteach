@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { APP_NAME } from './config.js'
 import { useRoute } from './lib/router.js'
 import { useStore } from './lib/store.jsx'
+import { useUploads } from './lib/uploads.jsx'
 import Auth from './screens/Auth.jsx'
 import Course from './screens/Course.jsx'
 import Courses from './screens/Courses.jsx'
@@ -16,9 +17,11 @@ import Settings from './screens/Settings.jsx'
 import Style from './screens/Style.jsx'
 import Survey from './screens/Survey.jsx'
 import { Button, ErrorNote, LinkButton, Loading } from './ui/ui.jsx'
+import UploadStatus from './ui/UploadStatus.jsx'
 
 export default function App() {
   const store = useStore()
+  const uploads = useUploads()
   const [page, id, view, extra] = useRoute()
   const { textSize, spacing } = store.profile
 
@@ -38,7 +41,7 @@ export default function App() {
             <a className="py-3 font-bold hover:underline" href="#/courses">Courses</a>
             <a className="py-3 font-bold hover:underline" href="#/settings">Settings</a>
             {store.accountsOn && (store.user
-              ? <button type="button" className="py-3 font-bold hover:underline" onClick={async () => { await store.logOut(); window.location.hash = '#/' }}>Log out</button>
+              ? <button type="button" className="py-3 font-bold hover:underline" onClick={async () => { if (uploads.busy && !window.confirm('We’re still reading your material. Log out and stop?')) return; await store.logOut(); window.location.hash = '#/' }}>Log out</button>
               : <a className="py-3 font-bold hover:underline" href="#/login">Log in</a>)}
           </nav>
         )}
@@ -50,6 +53,7 @@ export default function App() {
           {!store.loading && <Button kind="quiet" onClick={store.clearProblem}>Dismiss</Button>}
         </div>
       )}
+      {!inSession && <UploadStatus hideFor={view === 'material' ? id : null} />}
       <main id="main" tabIndex={-1} className="flex-1 pb-16 outline-none">
         <Page page={page} id={id} view={view} extra={extra} />
       </main>

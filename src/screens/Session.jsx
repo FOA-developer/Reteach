@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { isFigure } from '../../shared/source.js'
 import { callApi } from '../lib/api.js'
-import { decide, describeRules, firstMethod, METHOD_NAMES, nextMethod, pickTopics, rulesFor } from '../lib/engine.js'
+import { cardTitle, decide, describeRules, firstMethod, groupTopics, materialFor, METHOD_NAMES, nextMethod, pickCards, recordCard, rulesFor, segmentsOf } from '../lib/engine.js'
 import { buildPlan } from '../lib/plan.js'
 import { go } from '../lib/router.js'
 import { useStore } from '../lib/store.jsx'
 import Exam from '../ui/Exam.jsx'
-import { Button, ErrorNote, inputClass, LinkButton, Loading, Origin, RichText, Sheet, StatusBadge, StepHeading } from '../ui/ui.jsx'
+import { SourceLink, SourcePage } from '../ui/Source.jsx'
+import { Button, ErrorNote, Inline, inputClass, LinkButton, Loading, Origin, QuestionText, RichText, Sheet, StatusBadge, StepHeading } from '../ui/ui.jsx'
 import { dayName } from './Course.jsx'
 
 const IDLE_MS = 90_000
@@ -62,8 +64,11 @@ export default function Session({ course, topicId }) {
   // The rules and topics are fixed when the session opens.
   const [rules] = useState(() => rulesFor(profile))
   const [queue, setQueue] = useState(() => {
+    // The address can name one topic, or "m:" and one material. Otherwise the whole course.
     const one = course.topics.find((t) => t.id === topicId)
-    return (one ? [one] : pickTopics(course.topics, rules.topicsPerSession)).map((topic) => ({ topic, revisit: false }))
+    const group = topicId?.startsWith('m:') && groupTopics(course).find((g) => g.material.id === topicId.slice(2))
+    const cards = one ? pickCards([one], 8) : pickCards(group ? group.topics : course.topics, rules.cardsPerSession)
+    return cards.map((c) => ({ ...c, revisit: false }))
   })
   const [index, setIndex] = useState(0)
   const [phase, setPhase] = useState('start')
@@ -80,34 +85,44 @@ export default function Session({ course, topicId }) {
   const [error, setError] = useState(null)
   const [askIdle, setAskIdle] = useState(false)
 
-  const history = useRef({}) // topic id -> { methods, questions }
-  const log = useRef({ attempts: [], adaptations: [], startedAt: null, statuses: {}, done: 0, lastBreak: 0 })
+  const history = useRef({}) // card key -> { methods, questions }
+  const log = useRef({ attempts: [], adaptations: [], startedAt: null, statuses: {}, cards: {}, done: 0, lastBreak: 0 })
   const shownAt = useRef(0)
   const request = useRef(0)
   const saved = useRef(false)
 
   const item = queue[index]
   const topic = item?.topic
+  const keyOf = (entry) => `${entry.topic.id}:${entry.card}`
+  const material = topic && materialFor(course, topic)
+  const title = item && cardTitle(topic, item.card)
+  const sources = lesson && topic ? lesson.usedSegments.map((i) => segmentsOf(topic)[i]).filter(Boolean) : []
+  const figurePage = material?.kind === 'pdf' ? sources.find((s) => s.page && isFigure(s.text))?.page : null
   const teaching = ['card', 'recall', 'check'].includes(phase)
   useIdle(teaching && !askIdle, () => setAskIdle(true))
   useEffect(() => () => { request.current++ }, [])
 
-  const setStatus = useCallback((id, status) => {
-    log.current.statuses[id] = status
-    change('topicStatus', { courseId: course.id, topicId: id, status })
-  }, [change, course.id])
+  // Saves one card's result. The topic's status is worked out from all its cards.
+  function mark(entry, ok) {
+    const latest = course.topics.find((t) => t.id === entry.topic.id)
+    const result = recordCard(latest, entry.card, ok)
+    log.current.cards[keyOf(entry)] = { title: cardTitle(latest, entry.card), ok }
+    log.current.statuses[latest.id] = result.status
+    change('topicStatus', { courseId: course.id, topicId: latest.id, ...result })
+  }
 
-  async function teach(target, method, old = null, why = '') {
+  async function teach(entry, method, old = null, why = '') {
     const mine = ++request.current
-    const past = (history.current[target.id] ??= { methods: [], questions: [] })
+    const past = (history.current[keyOf(entry)] ??= { methods: [], questions: [] })
     setPhase('loading')
     setError(null)
     setReason(why)
     setBefore(old)
     try {
       const next = await callApi('teach', {
-        topic: { title: target.title, sourceHeading: target.sourceHeading, sourceText: target.sourceText },
-        method, previousMethods: past.methods, previousQuestions: past.questions, rules: { maxWords: rules.quickStart && log.current.done === 0 ? Math.min(60, rules.maxWords) : rules.maxWords },
+        topic: { title: entry.topic.title, sourceHeading: entry.topic.sourceHeading, segments: segmentsOf(entry.topic) },
+        focus: entry.topic.parts?.[entry.card] ?? null,
+        method, previousMethods: past.methods, previousQuestions: past.questions.map((q) => q.slice(0, 1500)), rules: { maxWords: rules.quickStart && log.current.done === 0 ? Math.min(60, rules.maxWords) : rules.maxWords },
       })
       if (mine !== request.current) return
       past.methods.push(method)
@@ -120,34 +135,34 @@ export default function Session({ course, topicId }) {
       setPhase('card')
     } catch (err) {
       if (mine !== request.current) return
-      setError({ message: err.message, retry: () => teach(target, method, old, why) })
+      setError({ message: err.message, retry: () => teach(entry, method, old, why) })
       setPhase('error')
     }
   }
 
-  function startTopic(entry) {
+  function startCard(entry) {
     setWrongCount(0)
     setImproved(false)
-    const used = history.current[entry.topic.id]?.methods ?? []
-    teach(entry.topic, entry.revisit ? nextMethod(used) ?? 'simpler' : firstMethod(rules))
+    const used = history.current[keyOf(entry)]?.methods ?? []
+    teach(entry, entry.revisit ? nextMethod(used) ?? 'simpler' : firstMethod(rules))
   }
   function begin() {
     log.current.startedAt = new Date().toISOString()
     log.current.lastBreak = Date.now()
-    startTopic(queue[0])
+    startCard(queue[0])
   }
 
   // Every signal goes through decide(), so the app and not the AI picks what happens.
   function respond(signal, extra = {}) {
     setAskIdle(false)
-    const result = decide({ signal, used: history.current[topic.id].methods, wrongCount, ...extra })
-    if (result.status) setStatus(topic.id, result.status)
-    log.current.adaptations.push({ topicId: topic.id, topic: topic.title, signal: result.signal, oldMethod: lesson.method, newMethod: result.method, reason: result.reason })
+    const result = decide({ signal, used: history.current[keyOf(item)].methods, wrongCount, ...extra })
+    if (result.status) mark(item, false)
+    log.current.adaptations.push({ topicId: topic.id, topic: title, signal: result.signal, oldMethod: lesson.method, newMethod: result.method, reason: result.reason })
     if (result.action === 'shelve') {
       setReason(result.reason)
       log.current.done++
       setPhase('shelved')
-    } else teach(topic, result.method, lesson, result.reason)
+    } else teach(item, result.method, lesson, result.reason)
   }
 
   function openCheck() {
@@ -162,18 +177,18 @@ export default function Session({ course, topicId }) {
       setWrongCount(wrongCount + 1)
       return respond('wrong', { wrongCount: wrongCount + 1, seconds })
     }
-    setImproved(wrongCount > 0 || log.current.statuses[topic.id] === 'shaky' || topic.status === 'shaky')
-    setStatus(topic.id, decide({ signal: 'correct' }).status)
+    setImproved(log.current.cards[keyOf(item)]?.ok === false || Boolean(topic.progress?.missed.includes(item.card)))
+    mark(item, true)
     log.current.done++
     setPhase('correct')
   }
   function hint() {
     // Needing a second hint means the idea itself should be broken down.
-    if (hintsShown >= 1 && !history.current[topic.id].methods.includes('steps')) return respond('hints')
+    if (hintsShown >= 1 && !history.current[keyOf(item)].methods.includes('steps')) return respond('hints')
     setHintsShown(hintsShown + 1)
   }
   function recallResult(missed) {
-    if (missed && !item.revisit && !queue.some((q) => q.revisit && q.topic.id === topic.id)) setQueue((q) => [...q, { topic, revisit: true }])
+    if (missed && !item.revisit && !queue.some((q) => q.revisit && keyOf(q) === keyOf(item))) setQueue((q) => [...q, { ...item, revisit: true }])
     openCheck()
   }
 
@@ -181,10 +196,10 @@ export default function Session({ course, topicId }) {
     const next = index + 1
     if (next >= queue.length) return setPhase('exam')
     const l = log.current
-    const breakDue = (rules.breakAfterTopics && l.done % rules.breakAfterTopics === 0) || Date.now() - l.lastBreak > profile.focusMinutes * 60_000
+    const breakDue = (rules.breakAfterCards && l.done % rules.breakAfterCards === 0) || Date.now() - l.lastBreak > profile.focusMinutes * 60_000
     if (breakDue && !skipBreak) { setResumePhase('next'); return setPhase('break') }
     setIndex(next)
-    startTopic(queue[next])
+    startCard(queue[next])
   }
   function endBreak() {
     log.current.lastBreak = Date.now()
@@ -199,12 +214,12 @@ export default function Session({ course, topicId }) {
     if (!l.attempts.length && !l.adaptations.length) return go(`course/${course.id}`)
     if (!saved.current) {
       saved.current = true
-      const titles = (status) => course.topics.filter((t) => l.statuses[t.id] === status).map((t) => t.title)
+      const titles = (ok) => Object.values(l.cards).filter((c) => c.ok === ok).map((c) => c.title)
       change('session', {
         courseId: course.id,
         session: {
           id: crypto.randomUUID(), startedAt: l.startedAt, endedAt: new Date().toISOString(), attempts: l.attempts, adaptations: l.adaptations,
-          summary: { kind: 'study', solid: titles('solid'), shaky: titles('shaky'), changes: l.adaptations.map(({ topic: t, reason: r }) => ({ topic: t, reason: r })) },
+          summary: { kind: 'study', solid: titles(true), shaky: titles(false), changes: l.adaptations.map(({ topic: t, reason: r }) => ({ topic: t, reason: r })) },
         },
       })
     }
@@ -232,10 +247,10 @@ export default function Session({ course, topicId }) {
 
       {phase === 'start' && (
         <div className="space-y-5">
-          <StepHeading>{rules.quickStart ? 'Just read one card' : queue.length === 1 ? queue[0].topic.title : `${queue.length} ideas today`}</StepHeading>
+          <StepHeading>{rules.quickStart ? 'Just read one card' : queue.length === 1 ? cardTitle(queue[0].topic, queue[0].card) : `${queue.length} ideas today`}</StepHeading>
           {rules.quickStart
             ? <p className="text-lg">It takes under two minutes. You can stop after that, and it still counts.</p>
-            : queue.length > 1 && <ol className="list-decimal space-y-1 pl-6 text-lg">{queue.map((q) => <li key={q.topic.id}>{q.topic.title}</li>)}</ol>}
+            : queue.length > 1 && <ol className="list-decimal space-y-1 pl-6 text-lg">{queue.map((q) => <li key={keyOf(q)}>{cardTitle(q.topic, q.card)}</li>)}</ol>}
           <Button className="w-full !min-h-16 text-lg sm:w-auto sm:px-10" onClick={begin}>{rules.quickStart ? 'Show me one card' : 'Begin'}</Button>
           {lines.length > 0 && <div className="pt-3"><h2 className="mb-2 text-lg">Set up from what you told us</h2><ul className="list-disc space-y-1 pl-5">{lines.map((l) => <li key={l}>{l}</li>)}</ul></div>}
         </div>
@@ -249,16 +264,18 @@ export default function Session({ course, topicId }) {
       {phase === 'card' && (
         <>
           <Sheet className="space-y-4">
-            <StepHeading key={lesson.card}>{topic.title}</StepHeading>
+            {title !== topic.title && <p className="!mb-1 font-bold text-soft">{topic.title}</p>}
+            <StepHeading key={lesson.card}>{title}</StepHeading>
             {item.revisit && !reason && <p className="text-soft">You missed part of this earlier, so here it is again.</p>}
             <RichText text={lesson.card} />
-            <p className="border-t border-rule pt-3 text-base text-soft">From your notes: “{lesson.sourceHeading}”</p>
+            {figurePage && <SourcePage key={figurePage} material={material} page={figurePage} segments={sources} />}
+            <div className="border-t border-rule pt-2"><SourceLink material={material} segments={sources} heading={lesson.sourceHeading} /></div>
             <Origin origin={lesson.origin} />
           </Sheet>
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => (rules.recall ? setPhase('recall') : openCheck())}>I’ve read it</Button>
             <Button kind="secondary" onClick={() => respond('lost')}>I’m lost</Button>
-            {rules.offerAnalogy && !history.current[topic.id].methods.includes('analogy') && <Button kind="quiet" onClick={() => respond('analogy')}>Compare it to something</Button>}
+            {rules.offerAnalogy && !history.current[keyOf(item)].methods.includes('analogy') && <Button kind="quiet" onClick={() => respond('analogy')}>Compare it to something</Button>}
           </div>
         </>
       )}
@@ -269,7 +286,7 @@ export default function Session({ course, topicId }) {
             <StepHeading>What do you remember?</StepHeading>
             <p>Without looking back, jot down the main points. A few words are enough.</p>
             <textarea aria-label="What you remember" className={`${inputClass} min-h-28`} maxLength={1000} value={recalled} onChange={(e) => setRecalled(e.target.value)} />
-            {recallOpen && <div role="status"><p className="font-bold">The card said:</p><ul className="list-disc pl-5">{lesson.expectedPoints.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+            {recallOpen && <div role="status"><p className="font-bold">The card said:</p><ul className="list-disc pl-5">{lesson.expectedPoints.map((p) => <li key={p}><Inline text={p} /></li>)}</ul></div>}
           </Sheet>
           <div className="flex flex-wrap gap-3">
             {recallOpen ? <><Button onClick={() => recallResult(false)}>I had most of it</Button><Button kind="secondary" onClick={() => recallResult(true)}>I missed some</Button></>
@@ -282,16 +299,17 @@ export default function Session({ course, topicId }) {
       {phase === 'check' && (
         <>
           <Sheet className="space-y-5">
-            <StepHeading className="!text-xl !leading-snug sm:!text-2xl">{lesson.checkQuestion}</StepHeading>
+            <QuestionText text={lesson.checkQuestion} />
+            {figurePage && !rules.recall && <SourceLink material={material} segments={sources} heading={lesson.sourceHeading} />}
             <fieldset className="grid gap-3">
               <legend className="sr-only">Choose one answer</legend>
               {lesson.options.map((o, i) => (
                 <label key={o} className={`flex min-h-14 items-center gap-3 rounded-md border-2 px-4 py-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-pen ${picked === i ? 'border-pen font-bold' : 'border-rule hover:border-pen'}`}>
-                  <input type="radio" name="answer" className="size-5 shrink-0 accent-pen" checked={picked === i} onChange={() => setPicked(i)} />{o}
+                  <input type="radio" name="answer" className="size-5 shrink-0 accent-pen" checked={picked === i} onChange={() => setPicked(i)} /><span className="min-w-0 break-words"><Inline text={o} /></span>
                 </label>
               ))}
             </fieldset>
-            {hintsShown > 0 && <div role="status" className="space-y-2">{lesson.hints.slice(0, hintsShown).map((h, i) => <p key={h}><span className="font-bold">Hint {i + 1}:</span> {h}</p>)}</div>}
+            {hintsShown > 0 && <div role="status" className="space-y-2">{lesson.hints.slice(0, hintsShown).map((h, i) => <p key={h}><span className="font-bold">Hint {i + 1}:</span> <Inline text={h} /></p>)}</div>}
           </Sheet>
           <div className="flex flex-wrap gap-3">
             <Button disabled={picked === null} onClick={submit}>Check</Button>
@@ -304,8 +322,9 @@ export default function Session({ course, topicId }) {
       {phase === 'correct' && (
         <Sheet className="space-y-4">
           <StepHeading>That’s right</StepHeading>
-          <p className="text-lg">{lesson.options[lesson.correctIndex]}</p>
-          <p className="flex flex-wrap items-center gap-2">{topic.title}: {improved && <><StatusBadge status="shaky" /><span aria-label="is now">→</span></>}<StatusBadge status="solid" /></p>
+          <p className="text-lg"><Inline text={lesson.options[lesson.correctIndex]} /></p>
+          <p className="flex flex-wrap items-center gap-2">{title}: {improved && <><StatusBadge status="shaky" /><span aria-label="is now">→</span></>}<StatusBadge status="solid" /></p>
+          {topic.parts?.length > 1 && <p>{topic.title}: <StatusBadge topic={course.topics.find((t) => t.id === topic.id)} /></p>}
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => advance()}>{index + 1 < queue.length ? 'Next idea' : 'Carry on to exam practice'}</Button>
             {rules.quickStart && index === 0 && queue.length > 1 && <Button kind="secondary" onClick={finish}>Stop here for today</Button>}
@@ -332,7 +351,7 @@ export default function Session({ course, topicId }) {
 
       {phase === 'exam' && (
         <Exam course={course} topics={studied} count={rules.examCount} offerTimer={rules.timer} intro={rules.examCount > 1 ? 'A few exam questions on what you just studied.' : 'One exam question on what you just studied.'} doneLabel="Go to my summary"
-          onAttempt={(a) => { log.current.attempts.push(a); if (a.correct === false) setStatus(a.topicId, 'shaky') }} onDone={finish} />
+          onAttempt={(a) => { log.current.attempts.push(a); if (a.correct === false) change('topicStatus', { courseId: course.id, topicId: a.topicId, status: 'shaky', progress: course.topics.find((t) => t.id === a.topicId).progress }) }} onDone={finish} />
       )}
 
       {askIdle && <StillWithMe onCarryOn={() => setAskIdle(false)} onLost={() => respond('lost')} onBreak={() => { setAskIdle(false); setResumePhase(phase); setPhase('break') }} />}
@@ -341,9 +360,9 @@ export default function Session({ course, topicId }) {
 }
 
 function Summary({ course, log, rules }) {
-  const by = (status) => course.topics.filter((t) => log.statuses[t.id] === status)
-  const solid = by('solid')
-  const shaky = by('shaky')
+  const by = (ok) => Object.entries(log.cards).filter(([, c]) => c.ok === ok)
+  const solid = by(true)
+  const shaky = by(false)
   // Today is done, so look for what comes after it.
   const next = buildPlan(course).days.find((d) => dayName(d.date) !== 'Today') ?? null
   const setup = describeRules(rules)
@@ -352,7 +371,7 @@ function Summary({ course, log, rules }) {
       <StepHeading>Session done</StepHeading>
       <div className="grid gap-4 sm:grid-cols-2">
         {[['Solid now', solid, 'Nothing solid yet, and that’s fine.'], ['To go again', shaky, 'Nothing shaky from today.']].map(([title, list, none]) => (
-          <Sheet key={title}><h2 className="mb-2 text-xl">{title}</h2>{list.length ? <ul className="space-y-1">{list.map((t) => <li key={t.id}>{t.title}</li>)}</ul> : <p>{none}</p>}</Sheet>
+          <Sheet key={title}><h2 className="mb-2 text-xl">{title}</h2>{list.length ? <ul className="space-y-1">{list.map(([key, c]) => <li key={key}>{c.title}</li>)}</ul> : <p>{none}</p>}</Sheet>
         ))}
       </div>
       <Sheet className="space-y-3">

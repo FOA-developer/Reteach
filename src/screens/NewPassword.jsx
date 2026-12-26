@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { go } from '../lib/router.js'
 import { useStore } from '../lib/store.jsx'
 import { supabase } from '../lib/supabase.js'
-import { Button, ErrorNote, Field, inputClass, StepHeading } from '../ui/ui.jsx'
+import { Button, ErrorNote, Field, PasswordInput, StepHeading } from '../ui/ui.jsx'
 
 export default function NewPassword() {
   const { endRecovery } = useStore()
@@ -22,7 +22,7 @@ export default function NewPassword() {
   return (
     <form onSubmit={save} className="max-w-md space-y-5 pt-6">
       <StepHeading>Choose a new password</StepHeading>
-      <Field label="New password" hint="At least 8 characters"><input className={inputClass} type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      <Field label="New password" hint="At least 8 characters"><PasswordInput autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
       {error && <ErrorNote>{error}</ErrorNote>}
       <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</Button>
     </form>

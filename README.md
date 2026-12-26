@@ -22,7 +22,7 @@ Copy `.env.example` to `.env.local`. It is git-ignored.
 | Name | What it is |
 |---|---|
 | `ANTHROPIC_API_KEY` | Server only. Never give it a `VITE_` name. |
-| `DAILY_AI_LIMIT` | Most AI requests per day for everyone. 300 if unset. |
+| `DAILY_AI_LIMIT` | Most AI requests per day for everyone. 1500 if unset. One 500 page PDF can use about 300. |
 | `TRUST_PROXY` | Set to `1` only behind a proxy that sets `X-Forwarded-For`. |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Public by design. Needed when building **and** when running. |
 
@@ -30,7 +30,7 @@ The request limits are counted in memory, so on serverless hosting each copy cou
 
 ## Accounts
 
-1. Make a Supabase project. Paste `supabase/schema.sql` into its SQL editor and run it once.
+1. Make a Supabase project. Paste `supabase/schema.sql` into its SQL editor and run it once. Then do the same with `supabase/update-1.sql`, which adds private storage for original PDFs, and `supabase/update-2.sql`, which lets long PDFs be read a part at a time.
 2. Put the project URL and the publishable key (`sb_publishable_...`) in `.env.local`. The secret key is not used.
 3. Under Auth, URL Configuration, set the Site URL to your live address, so links in emails (new accounts, password resets) open your site.
 4. Under Auth, choose whether new accounts must confirm their email. Supabase's built-in email sends only 2 messages an hour, so for a demo either turn confirmation off or connect your own email service.
@@ -44,6 +44,8 @@ On a Node server: `npm run build`, then `npm start` (uses `PORT`, or 3000). The 
 ## How it works
 
 - `src/lib/engine.js` decides everything: survey answers to session rules, when to re-teach, which method is next, and topic status. The AI only writes content.
+- `src/lib/pdf.js` reads PDFs in the browser. Pages with code, drawings or little text are also sent as pictures to `api/pages.js`, which describes diagrams exactly.
+- `api/outline.js` splits each lecture into topics and cards. Every card keeps the page it came from, and the app lists pages it made nothing from.
 - `src/lib/plan.js` works the study plan out fresh from today, so a missed day just moves forward.
 - `api/` holds the AI calls. Each reply is checked against a schema and retried once.
 - `shared/sample.js` is the sample course.

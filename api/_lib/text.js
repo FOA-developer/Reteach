@@ -1,7 +1,7 @@
-import { FIGURE_TAG } from '../../shared/source.js'
+import { FIGURE_TAG, squash } from '../../shared/source.js'
 
+export { squash }
 export const TOPIC_LIMIT = 8000
-export const squash = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 // A question without its number, marks or punctuation, for spotting copies.
 export const bareQuestion = (s) => squash(String(s).replace(/^\s*\(?\d+[.)]\s*/, '').replace(/[([]\s*\d+\s*marks?\s*[)\]]/gi, ''))
 // Code does not count towards the length of a card.

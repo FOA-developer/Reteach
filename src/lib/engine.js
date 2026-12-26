@@ -18,13 +18,13 @@ export function rulesFor(profile) {
   return {
     quickStart: has('start'),
     maxWords,
-    breakAfterTopics: has('focus') ? 2 : null,
+    breakAfterCards: has('focus') ? 3 : null,
     recall: has('forget'),
     exampleFirst: has('taught'),
     offerAnalogy: has('taught'),
     examCount: has('blank') ? 3 : 1,
     timer: has('blank'),
-    topicsPerSession: Math.max(1, Math.min(5, Math.round(profile.focusMinutes / 5))),
+    cardsPerSession: Math.max(1, Math.min(8, Math.round(profile.focusMinutes / 5))),
   }
 }
 
@@ -32,7 +32,7 @@ export function rulesFor(profile) {
 export function describeRules(rules) {
   const lines = []
   if (rules.quickStart) lines.push('Starts with one tap and a step under two minutes')
-  if (rules.breakAfterTopics) lines.push('Shorter cards, with a break planned after every two topics')
+  if (rules.breakAfterCards) lines.push('Shorter cards, with a break planned after every three')
   if (rules.recall) lines.push('Asks you to recall each idea before the question')
   if (rules.maxWords === 60) lines.push('No more than about 60 words on a card')
   if (rules.examCount > 1) lines.push('More exam practice at the end, with an optional timer')
@@ -90,6 +90,48 @@ export function pickTopics(topics, count) {
   const rank = { shaky: 0, not_started: 1, solid: 2 }
   return topics.map((t, i) => ({ t, i })).sort((a, b) => rank[a.t.status] - rank[b.t.status] || a.i - b.i).slice(0, count).map((x) => x.t)
 }
+
+// A topic is taught as several cards. Topics without a card list, such as the
+// sample's, are a single card.
+export const cardCount = (topic) => topic.parts?.length || 1
+export const cardTitle = (topic, i) => topic.parts?.[i]?.title ?? topic.title
+const progressOf = (topic) => topic.progress ?? (topic.status === 'solid' ? { done: [0], missed: [] } : { done: [], missed: [] })
+export const doneCount = (topic) => progressOf(topic).done.length
+
+// Records one card and works out the topic's status. Solid means every card is.
+export function recordCard(topic, card, ok) {
+  const p = progressOf(topic)
+  const without = (list) => list.filter((i) => i !== card)
+  const progress = ok ? { done: [...without(p.done), card], missed: without(p.missed) } : { done: without(p.done), missed: [...without(p.missed), card] }
+  const status = progress.missed.length ? 'shaky' : progress.done.length >= cardCount(topic) ? 'solid' : 'not_started'
+  return { progress, status }
+}
+
+// Cards to study now: missed ones first, then the next unseen ones in order.
+// When everything asked for is Solid, it becomes a review.
+export function pickCards(topics, count) {
+  const queue = []
+  for (const topic of pickTopics(topics, topics.length)) {
+    const { done, missed } = progressOf(topic)
+    const all = Array.from({ length: cardCount(topic) }, (_, i) => i)
+    const open = [...all.filter((i) => missed.includes(i)), ...all.filter((i) => !missed.includes(i) && !done.includes(i))]
+    // Finish a topic that is already under way before opening a new one.
+    const rank = topic.status === 'solid' ? 3 : missed.length || topic.status === 'shaky' ? 0 : done.length ? 1 : 2
+    queue.push({ rank, cards: (open.length ? open : all).map((card) => ({ topic, card })) })
+  }
+  return queue.sort((a, b) => a.rank - b.rank).flatMap((q) => q.cards).slice(0, count)
+}
+
+// Topics in the order they were added, under the material they came from.
+export function groupTopics(course) {
+  const groups = course.materials.map((material) => ({ material, topics: course.topics.filter((t) => t.materialId === material.id) }))
+  // Topics made before materials were linked belong to the first one.
+  const loose = course.topics.filter((t) => !course.materials.some((m) => m.id === t.materialId))
+  if (loose.length && groups.length) groups[0].topics = [...loose, ...groups[0].topics]
+  return groups
+}
+export const materialFor = (course, topic) => groupTopics(course).find((g) => g.topics.some((t) => t.id === topic.id))?.material ?? null
+export const segmentsOf = (topic) => (topic.segments?.length ? topic.segments : [{ page: null, text: topic.sourceText }])
 
 // Counts come from the labelled questions, never from the AI's own totals.
 const TYPE_PHRASE = {

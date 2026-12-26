@@ -1,3 +1,4 @@
+import { cpSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -9,6 +10,11 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     { name: 'app-name-in-html', transformIndexHtml: (html) => html.replaceAll('__APP_NAME__', APP_NAME) },
+    {
+      // Fonts and decoders the PDF viewer loads when a page needs them.
+      name: 'pdf-assets',
+      config() { for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) cpSync(`node_modules/pdfjs-dist/${dir}`, `public/pdfjs/${dir}`, { recursive: true }) },
+    },
     {
       name: 'local-api',
       apply: 'serve',

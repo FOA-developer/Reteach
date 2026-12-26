@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { styleSummary } from '../lib/engine.js'
+import { groupTopics, styleSummary } from '../lib/engine.js'
 import { buildPlan, daysBetween, localDay } from '../lib/plan.js'
 import { go } from '../lib/router.js'
+import { pagesOf } from '../../shared/source.js'
 import { useStore } from '../lib/store.jsx'
+import { isActive, useUploads } from '../lib/uploads.jsx'
 import { Button, LinkButton, Sheet, StatusBadge } from '../ui/ui.jsx'
+import { SourceViewer } from '../ui/Source.jsx'
 import { CourseFields } from './Courses.jsx'
 
 export function dayName(day, today = localDay()) {
@@ -64,6 +67,64 @@ function EditCourse({ course }) {
   )
 }
 
+// Topics sit under the file they came from, so students can see where they are in it.
+function Materials({ course }) {
+  const { change } = useStore()
+  const uploads = useUploads()
+  const groups = groupTopics(course)
+  const [reading, setReading] = useState(null)
+  const [removing, setRemoving] = useState(null)
+  const base = `course/${course.id}`
+  const sample = course.id === 'sample'
+  // Open the first one that still has work in it.
+  const [current] = useState(() => (groups.find((g) => g.topics.some((t) => t.status !== 'solid')) ?? groups[0])?.material.id)
+  return (
+    <section className="space-y-3">
+      <h2 className="text-2xl">Your material</h2>
+      {groups.map(({ material, topics }) => {
+        const solid = topics.filter((t) => t.status === 'solid').length
+        const partly = material.pagesRead != null && material.pagesRead < material.pageCount
+        const reading = uploads.jobs.some((j) => j.id === material.id && isActive(j))
+        return (
+          <details key={material.id} open={material.id === current} className="rounded-lg border border-rule bg-sheet">
+            <summary className="min-h-14 px-5 py-3">
+              <span className="font-display text-lg font-bold break-words">{material.title}</span>
+              <span className="block text-soft">{solid} of {topics.length} topics solid</span>
+              {partly && <span className="block font-bold">{reading ? 'Still reading. ' : ''}{material.pagesRead} of {material.pageCount} pages read</span>}
+            </summary>
+            <div className="flex flex-wrap gap-3 px-5 pb-4">
+              {topics.length > 0 && <LinkButton kind="secondary" to={`${base}/session/m:${material.id}`}>Study this</LinkButton>}
+              <Button kind="quiet" onClick={() => setReading(material)}>Open it</Button>
+              {partly && !reading && <Button kind="secondary" onClick={() => uploads.resume(course.id, material)}>Carry on reading</Button>}
+              {!sample && <Button kind="quiet" onClick={() => setRemoving(material.id)}>Remove</Button>}
+            </div>
+            {removing === material.id && (
+              <div className="mx-5 mb-4 space-y-3 rounded-md border-2 border-ink p-4">
+                <p>This removes the material, its topics and your progress in them.</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button onClick={() => { setRemoving(null); change('removeMaterial', { courseId: course.id, materialId: material.id, topicIds: topics.map((t) => t.id) }) }}>Remove it</Button>
+                  <Button kind="secondary" onClick={() => setRemoving(null)}>Keep it</Button>
+                </div>
+              </div>
+            )}
+            <ol className="divide-y divide-rule overflow-hidden rounded-b-lg border-t border-rule">
+              {topics.map((t) => (
+                <li key={t.id}>
+                  <a href={`#/${base}/session/${t.id}`} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 px-5 py-3 -outline-offset-3 hover:bg-wash">
+                    <span>{t.title}{pagesOf(t.segments ?? []).length > 0 && <span className="text-base text-soft"> (page {pagesOf(t.segments)[0]})</span>}</span><StatusBadge topic={t} />
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )
+      })}
+      {!sample && <LinkButton kind="secondary" to={`${base}/material`}>Add more material</LinkButton>}
+      {reading && <SourceViewer material={reading} onClose={() => setReading(null)} />}
+    </section>
+  )
+}
+
 export default function Course({ course }) {
   const { profile } = useStore()
   const base = `course/${course.id}`
@@ -81,29 +142,18 @@ export default function Course({ course }) {
             <div className="flex flex-wrap items-center gap-3">
               <LinkButton to={`${base}/session`}>{course.sessions.length ? 'Study now' : 'Start studying'}</LinkButton>
               <LinkButton kind="quiet" to={`${base}/exam`}>Exam practice</LinkButton>
+              {course.style && <LinkButton kind="quiet" to={`${base}/past`}>Real past questions</LinkButton>}
             </div>
             {!profile.surveyDone && <p><a className="font-bold text-pen underline underline-offset-4" href={`#/survey/${sample ? 'sample' : 'courses'}`}>Answer three quick questions</a> to shape your sessions.</p>}
           </>
         ) : (
-          <><p className="text-lg">Add your notes and we’ll find the topics in them.</p><LinkButton to={`${base}/material`}>Add notes</LinkButton></>
+          course.materials.length ? <p className="text-lg">The first topics show up here soon after reading starts.</p> : <><p className="text-lg">Add your lecture material and we’ll find the topics in it.</p><LinkButton to={`${base}/material`}>Add material</LinkButton></>
         )}
       </div>
 
+      {course.materials.length > 0 && <Materials course={course} />}
       {course.topics.length > 0 && (
         <>
-          <section className="space-y-3">
-            <h2 className="text-2xl">Topics</h2>
-            <ol className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-sheet">
-              {course.topics.map((t) => (
-                <li key={t.id}>
-                  <a href={`#/${base}/session/${t.id}`} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 px-5 py-3 -outline-offset-3 hover:bg-wash">
-                    <span>{t.title}</span><StatusBadge status={t.status} />
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </section>
-
           <Sheet className="space-y-3">
             <h2 className="text-2xl">Your lecturer’s style</h2>
             {summary ? <><p className="text-lg font-bold">{summary.headline}</p><p>{summary.parts}</p></>
@@ -118,18 +168,6 @@ export default function Course({ course }) {
         </>
       )}
 
-      {course.materials.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-2xl">Notes</h2>
-          {course.materials.map((m) => (
-            <details key={m.id} className="rounded-lg border border-rule bg-sheet px-5 py-3">
-              <summary className="min-h-11 py-2 font-bold">{m.title}</summary>
-              <p className="max-h-96 overflow-y-auto whitespace-pre-line py-3" tabIndex={0}>{m.text}</p>
-            </details>
-          ))}
-          {!sample && <LinkButton kind="secondary" to={`${base}/material`}>Add more notes</LinkButton>}
-        </section>
-      )}
       <EditCourse course={course} />
     </div>
   )

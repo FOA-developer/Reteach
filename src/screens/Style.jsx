@@ -3,7 +3,7 @@ import { callApi } from '../lib/api.js'
 import { styleSummary } from '../lib/engine.js'
 import { useStore } from '../lib/store.jsx'
 import TextSource from '../ui/TextSource.jsx'
-import { Button, ErrorNote, Field, inputClass, LinkButton, Loading, Origin, Sheet, StepHeading } from '../ui/ui.jsx'
+import { Button, ErrorNote, Field, inputClass, LinkButton, Loading, Origin, RichText, Sheet, StepHeading } from '../ui/ui.jsx'
 
 function StyleCard({ style }) {
   const s = styleSummary(style)
@@ -42,8 +42,8 @@ function Compare({ course }) {
       {state.error && <ErrorNote onRetry={run}>{state.error}</ErrorNote>}
       {state.styled && (
         <div className="grid gap-4 sm:grid-cols-2" role="status">
-          <Sheet className="space-y-3"><h3 className="text-lg text-soft">A general question</h3><p className="text-lg">{state.plain.question}</p></Sheet>
-          <Sheet className="space-y-3 !border-2 !border-pen"><h3 className="text-lg">In your lecturer’s style</h3><p className="text-lg">{state.styled.question}</p><WhyThis question={state.styled} /></Sheet>
+          <Sheet className="space-y-3"><h3 className="text-lg text-soft">A general question</h3><RichText text={state.plain.question} /></Sheet>
+          <Sheet className="space-y-3 !border-2 !border-pen"><h3 className="text-lg">In your lecturer’s style</h3><RichText text={state.styled.question} /><WhyThis question={state.styled} /></Sheet>
           <Origin origin={state.origin} />
         </div>
       )}
@@ -87,7 +87,7 @@ export default function Style({ course }) {
           {sample ? (
             <Sheet><h2 className="mb-3 text-xl">Past questions in this sample</h2><p className="whitespace-pre-line">{course.pastQuestions}</p></Sheet>
           ) : (
-            <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={30_000} />
+            <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={30_000} pdf />
           )}
           {error && <ErrorNote onRetry={learn}>{error}</ErrorNote>}
           <div className="flex flex-wrap gap-3">
@@ -98,7 +98,7 @@ export default function Style({ course }) {
       ) : (
         <>
           <StyleCard style={course.style} />
-          {course.topics.length > 0 && <Sheet className="space-y-3"><h2 className="text-xl">Try the real ones</h2><p>Pick a past question and answer it, with hints and feedback from your notes.</p><LinkButton to={`course/${course.id}/past`}>Practise the past questions</LinkButton></Sheet>}
+          {course.topics.length > 0 && <Sheet className="space-y-3"><h2 className="text-xl">Try the real ones</h2><p>Pick a past question and answer it. We mark it and show the correct answer for anything you miss.</p><LinkButton to={`course/${course.id}/past`}>Practise the past questions</LinkButton></Sheet>}
           {course.topics.length > 0 && <Compare course={course} />}
           {!sample && <Button kind="quiet" className="!px-0" onClick={() => setEditing(true)}>Change the past questions</Button>}
         </>

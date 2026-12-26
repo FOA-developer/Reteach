@@ -6,7 +6,8 @@ import { squash } from './text.js'
 // Counts live in memory. That is enough for one server. On serverless hosting each
 // copy counts separately, so the spending limit in the Claude Console is the real cap.
 const WINDOW_MS = 10 * 60_000
-const MAX_PER_WINDOW = 300 // generous, because a whole campus can share one address
+// Generous, because a whole campus can share one address and a 500 page book needs about 300.
+const maxPerWindow = () => Number(process.env.MAX_PER_ADDRESS || 1500)
 const hits = new Map()
 let day = ''
 let usedToday = 0
@@ -22,13 +23,13 @@ function checkIpLimit(ip) {
   if (hits.size > 5000) for (const [key, h] of hits) if (now - h.start > WINDOW_MS) hits.delete(key)
   const entry = hits.get(ip)
   if (!entry || now - entry.start > WINDOW_MS) return void hits.set(ip, { start: now, count: 1 })
-  if (++entry.count > MAX_PER_WINDOW) throw new AppError(429, 'That’s a lot of requests in a short time. Please wait a few minutes.')
+  if (++entry.count > maxPerWindow()) throw Object.assign(new AppError(429, 'That’s a lot of requests in a short time. Please wait a few minutes.'), { busy: true })
 }
 
 function takeDailyAllowance() {
   const today = new Date().toISOString().slice(0, 10)
   if (day !== today) { day = today; usedToday = 0 }
-  if (usedToday >= Number(process.env.DAILY_AI_LIMIT || 300)) throw new AppError(503, 'Today’s AI allowance is used up. It resets at midnight UTC.', 'ai_unavailable')
+  if (usedToday >= Number(process.env.DAILY_AI_LIMIT || 1500)) throw new AppError(503, 'Today’s AI allowance is used up. It resets at midnight UTC.', 'ai_unavailable')
   usedToday++
 }
 
@@ -90,7 +91,7 @@ export function route({ input, material, run, prepared }) {
     } catch (err) {
       if (!(err instanceof AppError)) console.error('unexpected:', err)
       const known = err instanceof AppError
-      return res.status(known ? err.status : 500).json({ error: known ? err.message : 'Something went wrong on our side. Please try again.' })
+      return res.status(known ? err.status : 500).json({ error: known ? err.message : 'Something went wrong on our side. Please try again.', busy: err.busy, unusable: err.unusable })
     }
   }
 }

@@ -52,7 +52,7 @@ export async function askForJson({ task, system, content, schema, maxTokens, che
         }],
       })
       console.log(`ai ${task}: in ${message.usage.input_tokens}, out ${message.usage.output_tokens}`)
-      if (message.stop_reason === 'refusal') throw new AppError(422, 'The AI could not work with this text. Please try a different part of your notes.')
+      if (message.stop_reason === 'refusal') throw Object.assign(new AppError(422, 'The AI could not work with this text. Please try a different part of your notes.'), { unusable: true })
       if (message.stop_reason !== 'end_turn' || !message.parsed_output) throw new Error(`incomplete reply (${message.stop_reason})`)
       return check(message.parsed_output)
     } catch (err) {
@@ -62,14 +62,14 @@ export async function askForJson({ task, system, content, schema, maxTokens, che
       console.error(`ai ${task}: try ${attempt + 1} unusable: ${problem}`)
     }
   }
-  throw new AppError(502, 'The AI sent something we could not use. Please try again.')
+  throw Object.assign(new AppError(502, 'The AI sent something we could not use. Please try again.'), { unusable: true })
 }
 
 function toAppError(err) {
   console.error('ai error:', err.status, err.message)
   if (err instanceof Anthropic.AuthenticationError) return new AppError(503, 'The AI key was not accepted. The site owner needs to check it.', 'ai_unavailable')
-  if (err instanceof Anthropic.RateLimitError) return new AppError(503, 'The AI is busy. Please try again in a minute.', 'ai_unavailable')
-  if (err instanceof Anthropic.APIConnectionError) return new AppError(504, 'The AI took too long to answer. Please try again.', 'ai_unavailable')
+  if (err instanceof Anthropic.RateLimitError) return Object.assign(new AppError(503, 'The AI is busy. Please try again in a minute.', 'ai_unavailable'), { busy: true })
+  if (err instanceof Anthropic.APIConnectionError) return Object.assign(new AppError(504, 'The AI took too long to answer. Please try again.', 'ai_unavailable'), { busy: true })
   if (/credit balance/i.test(err.message)) return new AppError(503, 'The AI credit has run out for now.', 'ai_unavailable')
-  return new AppError(502, 'The AI call did not work. Please try again.', 'ai_unavailable')
+  return Object.assign(new AppError(502, 'The AI call did not work. Please try again.', 'ai_unavailable'), { busy: err.status >= 500, unusable: err.status === 400 })
 }

@@ -6,6 +6,7 @@
 @theme {
   --font-display: "Bricolage Grotesque Variable", sans-serif;
   --font-body: "Atkinson Hyperlegible", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
   --color-ink: #17224d;
   --color-soft: #4c5779;
   --color-page: #e9eef7;

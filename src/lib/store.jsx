@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLE_COURSE } from '../../shared/sample.js'
 import { DEFAULT_PROFILE } from './engine.js'
+import { clearDevice, removeAllPdfs, removePdfs, savePdf } from './fileStore.js'
 import { cloudRepo, localRepo, sampleStore } from './repo.js'
 import { supabase } from './supabase.js'
 
@@ -18,7 +19,9 @@ function apply(state, { type, value }) {
     case 'editCourse': return edit(value.id, () => value)
     case 'removeCourse': return { ...state, courses: state.courses.filter((c) => c.id !== value.id) }
     case 'addMaterial': return edit(value.courseId, (c) => ({ materials: [...c.materials, value.material], topics: [...c.topics, ...value.topics] }))
-    case 'topicStatus': return edit(value.courseId, (c) => ({ topics: c.topics.map((t) => (t.id === value.topicId ? { ...t, status: value.status } : t)) }))
+    case 'growMaterial': return edit(value.courseId, (c) => ({ materials: c.materials.map((m) => (m.id === value.materialId ? { ...m, pagesRead: value.to } : m)), topics: [...c.topics, ...value.topics] }))
+    case 'removeMaterial': return edit(value.courseId, (c) => ({ materials: c.materials.filter((m) => m.id !== value.materialId), topics: c.topics.filter((t) => !value.topicIds.includes(t.id)) }))
+    case 'topicStatus': return edit(value.courseId, (c) => ({ topics: c.topics.map((t) => (t.id === value.topicId ? { ...t, status: value.status, progress: value.progress } : t)) }))
     case 'style': return edit(value.courseId, () => ({ pastQuestions: value.text, style: value.style }))
     case 'session': return edit(value.courseId, (c) => ({ sessions: [...c.sessions, value.session] }))
     default: throw new Error(`Unknown change: ${type}`)
@@ -79,6 +82,24 @@ export function StoreProvider({ children }) {
     return () => { current = false }
   }, [authReady, repo, user, reload])
 
+  // New topics go after the ones already there.
+  const withOffset = (value) => ({ ...value, offset: stateRef.current.courses.find((c) => c.id === value.courseId)?.topics.length ?? 0 })
+
+  // Saves first and shows after. Background reading needs to know a part is safe
+  // before it moves on. Throws if it could not be saved.
+  const commit = useCallback((type, value) => {
+    const work = queue.current.then(async () => {
+      const full = withOffset(value)
+      await repo.save({ type, value: full }, apply(stateRef.current, { type, value: full }))
+      // Worked out again, because other changes may have happened while saving.
+      stateRef.current = apply(stateRef.current, { type, value: full })
+      setState(stateRef.current)
+    })
+    queue.current = work.catch(() => {})
+    return work
+  }, [repo])
+  const latest = useCallback(() => stateRef.current, [])
+
   // Changes show at once and are saved in order in the background.
   const change = useCallback((type, value) => {
     const courseId = value.courseId ?? value.id
@@ -89,12 +110,20 @@ export function StoreProvider({ children }) {
       try { sampleStore.save(next) } catch (err) { setProblem(err.message) }
       return
     }
+    if (type === 'addMaterial') value = withOffset(value)
+    const removed = type === 'removeCourse' ? stateRef.current.courses.find((c) => c.id === courseId)?.materials.filter((m) => m.kind === 'pdf').map((m) => m.id) : type === 'removeMaterial' ? [value.materialId] : []
+    if (removed?.length) removePdfs(removed).catch((err) => console.error('file not removed:', err))
     const next = apply(stateRef.current, { type, value })
     stateRef.current = next
     setState(next)
     const op = { type, value: type === 'profile' && user ? { ...value, userId: user.id } : value }
     queue.current = queue.current.then(() => repo.save(op, next)).then(() => setProblem(''), (err) => setProblem(err.message))
   }, [repo, user])
+
+  // The lecture still works without its original file, so a failed upload is only a warning.
+  const keepPdf = useCallback(async (id, file) => {
+    try { return await savePdf(id, file) } catch (err) { console.error('file not saved:', err); return null }
+  }, [])
 
   const resetSample = useCallback(() => {
     sampleStore.clear()
@@ -104,11 +133,17 @@ export function StoreProvider({ children }) {
 
   const logOut = useCallback(async () => {
     await queue.current
+    await clearDevice().catch(console.error)
     await supabase.auth.signOut()
   }, [])
 
   const deleteEverything = useCallback(async () => {
     await queue.current
+    // Files go first, while the login that owns them still exists.
+    try { await removeAllPdfs() } catch (err) {
+      console.error(err)
+      throw new Error('We couldn’t delete your PDFs, so nothing else was deleted. Please try again.')
+    }
     await repo.deleteEverything()
     await localRepo.deleteEverything()
     resetSample()
@@ -118,7 +153,7 @@ export function StoreProvider({ children }) {
   }, [repo, resetSample, user])
 
   const value = {
-    ...state, sample, user, recovering, loading, problem, change, resetSample, logOut, deleteEverything,
+    ...state, sample, user, recovering, loading, problem, change, commit, latest, keepPdf, resetSample, logOut, deleteEverything,
     accountsOn: Boolean(supabase),
     canAddCourses: !supabase || Boolean(user),
     retryLoad: () => { setProblem(''); setReload((n) => n + 1) },

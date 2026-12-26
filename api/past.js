@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AppError, askForJson } from './_lib/claude.js'
 import { route } from './_lib/route.js'
-import { squash } from './_lib/text.js'
+import { closestTopics } from '../shared/source.js'
 
 const Marking = z.object({
   covered: z.boolean().describe('True only if the material holds enough to answer the main part of the question'),
@@ -9,16 +9,6 @@ const Marking = z.object({
   markingPoints: z.array(z.string()).describe('2 to 8 short points that earn marks. ONE fact each, all from the material. Empty if not covered.'),
   marks: z.number().int().nullable().describe('Total marks if the question shows them, otherwise null'),
 })
-
-// Picks the topics that share the most words with the question, to keep each call small.
-export function closestTopics(question, topics, count = 6) {
-  const words = new Set(squash(question).split(' ').filter((w) => w.length > 3))
-  const score = (t) => {
-    const text = new Set(squash(`${t.title} ${t.sourceText}`).split(' '))
-    return [...words].filter((w) => text.has(w)).length
-  }
-  return topics.map((t, i) => ({ t, i, s: score(t) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, count).map((x) => x.t)
-}
 
 // Prepares one real past question for practice, using only the student's own notes.
 export default route({
@@ -34,7 +24,9 @@ export default route({
       maxTokens: 3000,
       schema: Marking,
       system: `Prepare marking points for one real past exam question, using only the material.
-If the material does not cover the main part of the question, set covered to false and give no points. Do not use outside knowledge.`,
+If the material does not cover the main part of the question, set covered to false and give no points. Do not use outside knowledge.
+- Give only the points this question asks for. Leave out other facts, even true ones on the same topic.
+- If it asks for an example, the point is "Gives a suitable example of ...". Never comment on the material inside a point.`,
       content: `${near.map((t, i) => `<material topic="${i}">\n${t.title}\n${t.sourceText}\n</material>`).join('\n')}\n<question>\n${question}\n</question>`,
       check(r) {
         const topicIndexes = [...new Set(r.topicIndexes)].filter((i) => near[i]).slice(0, 5)

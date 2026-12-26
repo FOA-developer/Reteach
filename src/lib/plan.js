@@ -1,8 +1,12 @@
+import { cardCount, doneCount } from './engine.js'
+
 // The plan is worked out fresh from today every time it is shown. A missed day
 // simply moves forward, so nothing is ever marked late or broken.
 
 const DAY = 86_400_000
-const MINUTES_PER_TOPIC = 6
+const MINUTES_PER_CARD = 3
+// What is left of a topic, or a short look back once it is Solid.
+const minutesFor = (t) => Math.min(45, Math.max(6, MINUTES_PER_CARD * (cardCount(t) - doneCount(t))))
 const HORIZON_DAYS = 14
 
 // Dates are handled as local calendar days, written YYYY-MM-DD.
@@ -20,15 +24,16 @@ export function buildPlan({ topics, examDate, minutesPerDay = 20, today = localD
 
   // Study up to the day before the exam. If the exam is today, use today.
   const dayCount = untilExam === null ? HORIZON_DAYS : Math.max(1, Math.min(untilExam, 60))
-  const perDay = Math.max(1, Math.floor(minutesPerDay / MINUTES_PER_TOPIC))
   const days = Array.from({ length: dayCount }, (_, i) => ({ date: addDays(today, i), items: [] }))
 
   let tight = false
   const place = (topic, from, kind) => {
+    const minutes = kind === 'Learn' || kind === 'Go again' ? minutesFor(topic) : 6
     for (let i = from; i < dayCount; i++) {
       const day = days[i]
-      if (day.items.length < perDay && !day.items.some((x) => x.topicId === topic.id)) {
-        day.items.push({ topicId: topic.id, title: topic.title, kind, minutes: MINUTES_PER_TOPIC })
+      const used = day.items.reduce((n, x) => n + x.minutes, 0)
+      if ((!used || used + minutes <= minutesPerDay) && !day.items.some((x) => x.topicId === topic.id)) {
+        day.items.push({ topicId: topic.id, title: topic.title, kind, minutes })
         return i
       }
     }

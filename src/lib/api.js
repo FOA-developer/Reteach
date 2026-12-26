@@ -8,9 +8,10 @@ export async function callApi(name, body) {
   try {
     res = await fetch(`/api/${name}`, { method: 'POST', headers, body: JSON.stringify(body) })
   } catch {
-    throw new Error('We can’t reach the server. Check your connection and try again.')
+    throw Object.assign(new Error('We can’t reach the server. Check your connection and try again.'), { busy: true, offline: true })
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok || !data) throw new Error(data?.error ?? 'The server did not answer properly. Please try again.')
+  // busy: worth waiting for. unusable: this one piece of work can't be done, but others can.
+  if (!res.ok || !data) throw Object.assign(new Error(data?.error ?? 'The server did not answer properly. Please try again.'), { busy: Boolean(data?.busy), unusable: Boolean(data?.unusable) })
   return data
 }

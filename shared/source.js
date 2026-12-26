@@ -62,3 +62,15 @@ export function toSections(blocks, maxChars = 14_000) {
 }
 
 export const pagesOf = (segments) => [...new Set(segments.map((s) => s.page).filter(Boolean))].sort((a, b) => a - b)
+
+export const squash = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+// Picks the topics that share the most words with the question, to keep each call small.
+export function closestTopics(question, topics, count = 6) {
+  const words = new Set(squash(question).split(' ').filter((w) => w.length > 3))
+  const score = (t) => {
+    const text = new Set(squash(`${t.title} ${t.sourceText}`).split(' '))
+    return [...words].filter((w) => text.has(w)).length
+  }
+  return topics.map((t, i) => ({ t, i, s: score(t) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, count).map((x) => x.t)
+}

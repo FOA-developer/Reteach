@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { callApi } from '../lib/api.js'
+import { materialFor, segmentsOf } from '../lib/engine.js'
 import { WhyThis } from '../screens/Style.jsx'
-import { Button, ErrorNote, Field, inputClass, Loading, Origin, Sheet, StepHeading } from './ui.jsx'
+import { SourceLink } from './Source.jsx'
+import { Button, ErrorNote, Field, inputClass, LinkButton, Loading, Origin, QuestionText, RichText, Sheet, StepHeading } from './ui.jsx'
 
 function Timer() {
   const [start] = useState(() => Date.now())
@@ -11,7 +13,7 @@ function Timer() {
   return <p className="font-bold tabular-nums">Time so far: {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</p>
 }
 
-export function Question({ course, question, number, total, offerTimer, onAttempt, onNext, label, doneLabel }) {
+export function Question({ course, question, number, total, offerTimer, onAttempt, onNext, label, doneLabel, studyLink = false }) {
   // A question can draw on several topics, so hints and marking see all of them.
   const sources = question.topicIds.map((id) => course.topics.find((t) => t.id === id)).filter(Boolean).slice(0, 5)
   const topic = sources[0]
@@ -31,7 +33,7 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
   function record(hitCount) {
     if (recorded.current) return
     recorded.current = true
-    onAttempt({ topicId: topic.id, question: question.question, answer, correct: hitCount === null ? null : hitCount / question.markingPoints.length >= 0.5, hints: hints.length, seconds: Math.round((Date.now() - shownAt.current) / 1000) })
+    onAttempt({ topicId: topic.id, question: question.question, answer, correct: hitCount === null ? null : hitCount / question.markingPoints.length >= 0.5, hit: hitCount ?? undefined, total: hitCount === null ? undefined : question.markingPoints.length, hints: hints.length, seconds: Math.round((Date.now() - shownAt.current) / 1000) })
   }
   async function run(label, work) {
     setBusy(label)
@@ -40,11 +42,22 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
   }
   const help = () => run('hint', async () => { const { hint } = await coach(hints.length + 1); setHints((h) => [...h, hint]) })
   const showMe = () => run('model', async () => setModel((await coach(4)).hint))
-  const mark = () => run('mark', async () => {
-    const r = await coach(0)
-    setResult(r)
-    if (!r.selfCheck) record(r.pointsHit.length)
-  })
+  async function mark() {
+    let missed = false
+    await run('mark', async () => {
+      const r = await coach(0)
+      setResult(r)
+      if (!r.selfCheck) record(r.pointsHit.length)
+      missed = r.pointsMissed.length > 0
+    })
+    // Anything missed brings up the correct answer without having to ask.
+    if (missed && !model) await showMe()
+  }
+  function tryAgain() {
+    setAnswer(''); setResult(null); setModel(''); setTicks([]); setError(null)
+    recorded.current = false
+    shownAt.current = Date.now()
+  }
   function next() {
     if (result?.selfCheck) record(ticks.length)
     else if (!result && answer.trim()) record(null)
@@ -55,8 +68,8 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
     <div className="space-y-5">
       <p className="font-bold text-soft">{label ?? `Exam practice, question ${number} of ${total}`}</p>
       <Sheet className="space-y-3">
-        <StepHeading className="!text-xl whitespace-pre-line !leading-snug sm:!text-2xl">{question.question}</StepHeading>
-        <p className="text-soft">{question.marks ? `Worth ${question.marks} marks. ` : ''}From {[...new Set(sources.map((t) => `“${t.sourceHeading}”`))].join(' and ')}.</p>
+        <QuestionText text={question.question} />
+        {question.marks && <p className="text-soft">Worth {question.marks} marks</p>}
         <WhyThis question={question} />
       </Sheet>
       {offerTimer && (timing ? <Timer /> : !result && <Button kind="quiet" className="!px-0" onClick={() => setTiming(true)}>Time myself</Button>)}
@@ -74,7 +87,7 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
           <div role="status">
             {result.selfCheck
               ? <p className="text-lg">Live AI isn’t on, so check this one yourself. Tick each point your answer makes.</p>
-              : <><p className="font-display text-xl font-bold">You made {result.pointsHit.length} of {question.markingPoints.length} points.</p><p className="mt-2">{result.feedback}</p></>}
+              : <><p className="font-display text-xl font-bold">You made {result.pointsHit.length} of {question.markingPoints.length} points.</p>{question.marks && <p>That’s about {Math.round((question.marks * result.pointsHit.length) / question.markingPoints.length)} of {question.marks} marks. This is our estimate.</p>}<p className="mt-2">{result.feedback}</p></>}
           </div>
           {result.selfCheck ? (
             <div className="grid gap-2">{question.markingPoints.map((p, i) => <label key={i} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 shrink-0 accent-pen" checked={ticks.includes(i)} onChange={() => setTicks((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]))} />{p}</label>)}</div>
@@ -86,9 +99,13 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
           )}
         </Sheet>
       )}
-      {model && <Sheet><h2 className="mb-2 text-lg">One good answer</h2><p className="whitespace-pre-line">{model}</p></Sheet>}
+      {(result || model) && <div className="space-y-1"><p className="font-bold">Check it in your notes</p>{sources.map((t) => <div key={t.id}><SourceLink material={materialFor(course, t)} segments={segmentsOf(t)} heading={t.sourceHeading} /></div>)}</div>}
+      {busy === 'model' && result && <Loading>Writing the correct answer…</Loading>}
+      {model && <Sheet><h2 className="mb-2 text-lg">{result?.pointsMissed.length ? 'The correct answer, from your notes' : 'One good answer'}</h2><RichText text={model} /></Sheet>}
       <div className="flex flex-wrap gap-3">
         {result && <Button onClick={next}>{doneLabel ?? (number < total ? 'Next question' : 'Finish practice')}</Button>}
+        {result && (result.selfCheck || result.pointsMissed.length > 0) && <Button kind="secondary" disabled={Boolean(busy)} onClick={tryAgain}>Try it again</Button>}
+        {studyLink && result?.pointsMissed.length > 0 && <LinkButton kind="quiet" to={`course/${course.id}/session/${topic.id}`}>Study this topic</LinkButton>}
         {!model && <Button kind="quiet" disabled={Boolean(busy)} onClick={showMe}>{busy === 'model' ? 'Writing it…' : result ? 'See a full answer' : 'Show me'}</Button>}
         {!result && <Button kind="quiet" onClick={next}>Skip this one</Button>}
       </div>
