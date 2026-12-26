@@ -107,7 +107,7 @@ export function UploadProvider({ children }) {
       if (keeping) {
         update(job.id, { note: 'Saving the original file…' })
         const where = await keeping
-        if (where === 'device') warnings.push('The original file is too big for your account, so its pages open on this device only, until you log out.')
+        if (where === 'device') warnings.push('The original file couldn’t be saved to your account (the limit is 50 MB), so its pages open on this device only, until you log out.')
         if (!where) warnings.push('The original file wasn’t saved, so cards will show its text instead of its pages.')
       }
       check()

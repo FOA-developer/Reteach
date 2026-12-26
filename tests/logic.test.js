@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decide, describeRules, firstMethod, pickTopics, rulesFor, styleSummary, DEFAULT_PROFILE, STRUGGLES } from '../src/lib/engine.js'
+import { cardCount, groupTopics, pickCards, recordCard } from '../src/lib/engine.js'
+import { toBlocks, toSections } from '../shared/source.js'
 import { buildPlan } from '../src/lib/plan.js'
 import { PREPARED_LESSONS, PREPARED_QUESTIONS, SAMPLE_PAST_QUESTIONS, SAMPLE_TOPICS } from '../shared/sample.js'
 
@@ -81,4 +83,31 @@ test('every prepared lesson is complete, and short enough', () => {
     }
     assert.notEqual(PREPARED_QUESTIONS[t.id].styled.question, PREPARED_QUESTIONS[t.id].generic.question)
   }
+})
+
+test('blocks know their page and keep code and diagrams whole', () => {
+  const text = '[[Page 1]]\nIntro line.\n\nSecond idea.\n[[Page 2]]\nBefore code\n```\ndef f(x):\n\n    return x\n```\nAfter\n\n[Diagram: tree]\nroot 8\nleft 3\n\nLast.'
+  const blocks = toBlocks(text)
+  assert.deepEqual(blocks.map((b) => b.page), [1, 1, 2, 2, 2, 2, 2])
+  assert.ok(blocks.some((b) => b.text === '```\ndef f(x):\n\n    return x\n```'))
+  assert.ok(blocks.some((b) => b.text === '[Diagram: tree]\nroot 8\nleft 3'))
+  assert.ok(toBlocks('word '.repeat(3000)).every((b) => b.text.length <= 1000))
+  assert.deepEqual(toSections(blocks, 30).flat(), blocks)
+})
+
+test('a topic is Solid only when every card is', () => {
+  let t = { id: 'a', title: 'T', status: 'not_started', parts: [{ title: 'x' }, { title: 'y' }], progress: { done: [], missed: [] } }
+  const step = (card, ok) => { t = { ...t, ...recordCard(t, card, ok) }; return t.status }
+  assert.equal(cardCount(t), 2)
+  assert.equal(step(0, true), 'not_started')
+  assert.equal(step(1, false), 'shaky')
+  assert.deepEqual(pickCards([t], 5).map((c) => c.card), [1])
+  assert.equal(step(1, true), 'solid')
+  assert.deepEqual(pickCards([t], 5).map((c) => c.card), [0, 1])
+  assert.equal(recordCard({ title: 'old', status: 'not_started' }, 0, true).status, 'solid')
+})
+
+test('topics are grouped by material, and older ones are not lost', () => {
+  const course = { materials: [{ id: 'm1' }, { id: 'm2' }], topics: [{ id: 'old', materialId: null }, { id: 'a', materialId: 'm2' }, { id: 'b', materialId: 'm1' }] }
+  assert.deepEqual(groupTopics(course).map((g) => g.topics.map((t) => t.id)), [['old', 'b'], ['a']])
 })

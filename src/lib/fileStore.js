@@ -32,10 +32,10 @@ async function userFolder() {
 }
 
 // Kept on this device first, so nothing is lost if the tab closes during a slow upload.
-// Returns where the file ended up: "account" or "device".
+// Returns "saved", or "device" when it could not be put in the student's account.
 export async function savePdf(id, file) {
   const here = await local('readwrite', (s) => s.put(file, id)).then(() => true, (err) => { console.error(err); return false })
-  if (!supabase) { if (here) return 'device'; throw new Error('no space on this device') }
+  if (!supabase) { if (here) return 'saved'; throw new Error('no space on this device') }
   const { error } = await supabase.storage.from(BUCKET).upload(`${await userFolder()}/${id}.pdf`, file, { contentType: 'application/pdf', upsert: true })
   if (error) {
     console.error(error)
@@ -43,7 +43,7 @@ export async function savePdf(id, file) {
     throw error
   }
   if (here) await local('readwrite', (s) => s.delete(id)).catch(console.error)
-  return 'account'
+  return 'saved'
 }
 
 export async function getFile(id) {
