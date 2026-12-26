@@ -18,7 +18,8 @@ export default route({
       maxTokens: 8000,
       schema: z.object({ text: z.string().describe('All readable text, or an empty string if none') }),
       system: `Copy out the text in these photos of notes or exam questions, in reading order.
-Copy it exactly. Keep headings, numbering and marks on their own lines. Write [unclear] where you cannot read a word. Never guess or add anything.`,
+Copy it exactly. Keep headings, numbering and marks on their own lines, and keep the indentation of code.
+For a diagram or table, add a line such as "[Diagram: a binary search tree]", then give its exact structure: every node, label and value, and what connects to what. Write [unclear] where you cannot read a word. Never guess or add anything.`,
       content: [
         ...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })),
         { type: 'text', text: 'Copy out the text.' },

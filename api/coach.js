@@ -22,7 +22,7 @@ export default route({
     markingPoints: z.array(z.string().max(600)).min(1).max(8),
     answer: z.string().max(6000),
     hintLevel: z.number().int().min(0).max(4),
-    sources: z.array(z.object({ heading: z.string().max(200), text: z.string().min(20).max(5000) })).min(1).max(5),
+    sources: z.array(z.object({ heading: z.string().max(200), text: z.string().min(20).max(8000) })).min(1).max(5),
   }).refine((b) => b.hintLevel > 0 || b.answer.trim(), 'an answer is needed for marking'),
   material: (b) => b.sources.map((s) => s.text),
   async run({ question, markingPoints, answer, hintLevel, sources }) {

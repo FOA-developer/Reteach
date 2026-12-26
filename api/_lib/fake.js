@@ -5,8 +5,14 @@ export function fakeReply(task, content) {
   const heading = /<material[^>]*>\n([\s\S]*?)\n<\/material>/.exec(text)?.[1] ?? ''
   if (task === 'outline') {
     const count = (text.match(/^\[\d+\]/gm) ?? []).length
-    const topics = Array.from({ length: Math.min(count, 4) }, (_, i) => ({ title: `Practice topic ${i + 1}`, sourceHeading: `Part ${i + 1}`, firstBlock: i, lastBlock: i, prerequisites: [] }))
-    return { topics }
+    return {
+      topics: Array.from({ length: Math.min(count, 4) }, (_, i) => ({ title: `Practice topic ${i + 1}`, sourceHeading: `Part ${i + 1}`, parts: [{ title: `First idea of topic ${i + 1}`, blocks: [i] }, { title: `Second idea of topic ${i + 1}`, blocks: [i] }] })),
+      skipped: [],
+    }
+  }
+  if (task === 'pages') {
+    const seen = content.map((c) => /^Page (\d+)\. Text already read:\n<material>\n([\s\S]*)\n<\/material>/.exec(c.text ?? '')).filter(Boolean)
+    return { pages: seen.map(([, n, had]) => ({ page: Number(n), text: had === '(empty)' ? `Practice text, as if read from page ${n}. A real reply would copy the words on the page.` : '', figures: [{ kind: 'Diagram', title: `practice diagram on page ${n}`, content: 'Practice description of a diagram.' }] })) }
   }
   if (task === 'teach') {
     const n = (/already tried: (.*)/.exec(text)?.[1] ?? 'none') === 'none' ? 1 : text.split('already tried: ')[1].split('\n')[0].split(',').length + 1
@@ -14,7 +20,7 @@ export function fakeReply(task, content) {
       card: `**Practice card ${n}.** This is stand-in text, not a real lesson. Your notes say: ${heading.slice(0, 120)}`,
       keyTerm: 'practice', checkQuestion: `Practice question ${n}: which option is right?`,
       correctOption: 'This one is right', wrongOptions: ['Not this one', 'Nor this one', 'Not this either'],
-      hints: ['Practice hint one.', 'Practice hint two: read the options.'], expectedPoints: ['Practice point one', 'Practice point two'],
+      hints: ['Practice hint one.', 'Practice hint two: read the options.'], expectedPoints: ['Practice point one', 'Practice point two'], usedBlocks: [Number(/\(blocks (\d+)/.exec(text)?.[1] ?? 0)],
     }
   }
   if (task === 'style') {

@@ -30,7 +30,7 @@ export function chooseShapes(past, topics, count) {
 
 export default route({
   input: z.object({
-    topics: z.array(z.object({ id: z.string().max(60), title: z.string().max(200), sourceText: z.string().min(20).max(5000) })).min(1).max(5),
+    topics: z.array(z.object({ id: z.string().max(60), title: z.string().max(200), sourceText: z.string().min(20).max(8000) })).min(1).max(5),
     style: z.object({
       questions: z.array(z.object({ text: z.string().max(3000), type: z.string().max(40), verb: z.string().max(40), parts: z.number(), marks: z.number().nullable() })).min(1).max(40),
       structure: z.string().max(600),
@@ -50,6 +50,9 @@ export default route({
 ${style ? `Each question follows the shape of the one past question assigned to it: the SAME command word, the same number and kind of parts, the same marks, and the same extras such as asking for an example. Only the subject matter changes, to fit the material. Never repeat a past question, even with small wording changes. Ask about something the past questions have not asked.
 Example of a styleReason: Your lecturer often asks "distinguish between", then wants an example.`
     : 'No past questions are available. Write plain, general questions, each one short sentence with one part. Set styleReason to "".'}
+- Test exact details from the material: code, traces, diagrams, tables, conditions and complexity as well as definitions.
+- When a question relies on code or a diagram, include the code or describe the diagram in the question, copied exactly. Put code between lines of three backticks.
+- Answers are typed. Where an exam would ask for a drawing, ask the student to describe it or give each step in words.
 - Spread the questions across the topics.
 - topicIndexes lists every topic a full answer needs.
 - Every marking point states one fact from the material. Split a point that joins two facts. Do not write "the material says".`,

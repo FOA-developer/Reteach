@@ -1,48 +1,77 @@
 import { z } from 'zod'
 import { askForJson } from './_lib/claude.js'
 import { route } from './_lib/route.js'
-import { toBlocks } from './_lib/text.js'
+import { TOPIC_LIMIT } from './_lib/text.js'
 
 const Outline = z.object({
   topics: z.array(z.object({
     title: z.string(),
-    sourceHeading: z.string().describe('The nearest heading or page marker in the material, copied exactly'),
-    firstBlock: z.number().int(),
-    lastBlock: z.number().int(),
-    prerequisites: z.array(z.number().int()).describe('Positions, from 0, of earlier topics needed first'),
+    sourceHeading: z.string().describe('The nearest heading in the material, copied exactly. Empty if there is none.'),
+    parts: z.array(z.object({
+      title: z.string().describe('The one thing this card teaches, as a short specific phrase'),
+      blocks: z.array(z.number().int()).describe('Numbers of the blocks that hold it'),
+    })).describe('One entry per study card, in teaching order'),
   })),
+  skipped: z.array(z.number().int()).describe('Blocks with nothing to learn: title pages, contents, references, admin'),
 })
 
+// Takes one section of material, already cut into blocks that know their page.
 export default route({
-  input: z.object({ text: z.string().trim().min(80).max(60_000) }),
-  material: (b) => [b.text],
-  async run({ text }) {
-    const blocks = toBlocks(text)
-    const result = await askForJson({
+  input: z.object({
+    blocks: z.array(z.object({ page: z.number().int().min(1).nullable(), text: z.string().min(1).max(3200) })).min(1).max(400),
+  }).refine((b) => b.blocks.reduce((n, x) => n + x.text.length, 0) <= 40_000, 'too long'),
+  material: (b) => b.blocks.map((x) => x.text),
+  async run({ blocks }) {
+    const out = await askForJson({
       task: 'outline',
-      maxTokens: 6000,
+      maxTokens: 12_000,
       schema: Outline,
-      system: `Split the material into study topics, in a sensible learning order.
-- Each topic is ONE idea a student can learn in about five minutes.
-- Give between 1 and 12 topics. Skip title pages, contents, references and admin notes.
-- firstBlock and lastBlock are the block numbers that teach the topic. Keep the range tight, at most 8 blocks.
-- Titles are short and specific.`,
-      content: `<material>\n${blocks.map((b, i) => `[${i}] ${b}`).join('\n')}\n</material>`,
-      check(out) {
-        const topics = out.topics
-          .filter((t) => t.firstBlock >= 0 && t.lastBlock >= t.firstBlock && t.lastBlock < blocks.length && t.title.trim())
-          .slice(0, 12)
-        if (!topics.length) throw new Error('no topic had valid block numbers')
-        return { topics }
+      system: `Turn the material into study topics, and each topic into small cards.
+- Cover EVERYTHING a lecturer could test: definitions, conditions, each step of an algorithm, code, worked traces, diagrams, tables, formulas, complexity, comparisons and exceptions. Lecturers often test the small details, so do not merge or drop them.
+- A topic is a group of closely related ideas, usually 2 to 8 cards. Give as many topics as the material needs.
+- A card teaches ONE idea. Give code, each important diagram and each table its own card.
+- blocks lists where the card's idea is found, usually 1 to 3 blocks. Include the diagram or code block it relies on.
+- Every block is either used by a card or listed in skipped.
+- Titles are short and specific, such as "Why insertion at the head is O(1)", not "Introduction".`,
+      content: `<material>\n${blocks.map((b, i) => `[${i}]${b.page ? ` (page ${b.page})` : ''} ${b.text}`).join('\n')}\n</material>`,
+      check(r) {
+        const topics = r.topics
+          .map((t) => ({ ...t, parts: t.parts.map((p) => ({ title: p.title.trim(), blocks: [...new Set(p.blocks)].filter((i) => blocks[i]).sort((a, b) => a - b).slice(0, 6) })).filter((p) => p.title && p.blocks.length) }))
+          .filter((t) => t.title.trim() && t.parts.length)
+        if (!topics.length && r.skipped.length < blocks.length) throw new Error('no topic had cards with valid block numbers')
+        return { ...r, topics }
       },
     })
-    return {
-      topics: result.topics.map((t, i) => ({
+    const used = new Set()
+    const topics = out.topics.flatMap((t) => splitTopic(t, blocks)).map((t) => {
+      t.indexes.forEach((i) => used.add(i))
+      const segments = t.indexes.map((i) => blocks[i])
+      return {
         title: t.title.trim().slice(0, 120),
         sourceHeading: t.sourceHeading.trim().slice(0, 120) || 'Your notes',
-        sourceText: blocks.slice(t.firstBlock, t.lastBlock + 1).join('\n').slice(0, 5000),
-        prerequisites: t.prerequisites.filter((p) => p >= 0 && p < i),
-      })).filter((t) => t.sourceText.length >= 20),
-    }
+        sourceText: segments.map((s) => s.text).join('\n'),
+        segments,
+        parts: t.parts.map((p) => ({ title: p.title.slice(0, 160), segments: p.blocks.map((i) => t.indexes.indexOf(i)) })),
+      }
+    })
+    // The code checks what was left out, so the app can say so instead of hiding it.
+    const missed = blocks.filter((b, i) => !used.has(i) && b.text.length > 40)
+    return { topics: topics.filter((t) => t.sourceText.length >= 20), unusedPages: [...new Set(missed.map((b) => b.page).filter(Boolean))].sort((a, b) => a - b) }
   },
 })
+
+// Keeps each topic's source small enough for later calls. A big topic becomes "(part 2)" and so on.
+function splitTopic(topic, blocks) {
+  const groups = []
+  let current = null
+  for (const part of topic.parts) {
+    const size = (indexes) => indexes.reduce((n, i) => n + blocks[i].text.length + 1, 0)
+    let own = part.blocks
+    while (size(own) > TOPIC_LIMIT && own.length > 1) own = own.slice(0, -1)
+    const together = current && [...new Set([...current.indexes, ...own])]
+    if (!current || size(together) > TOPIC_LIMIT || current.parts.length >= 10) groups.push(current = { ...topic, indexes: [...own], parts: [{ ...part, blocks: own }] })
+    else { current.indexes = together; current.parts.push({ ...part, blocks: own }) }
+  }
+  for (const g of groups) g.indexes.sort((a, b) => a - b)
+  return groups.map((g, i) => (groups.length > 1 ? { ...g, title: `${topic.title.slice(0, 100)} (part ${i + 1})` } : g))
+}

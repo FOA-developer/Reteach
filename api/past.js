@@ -24,7 +24,7 @@ export function closestTopics(question, topics, count = 6) {
 export default route({
   input: z.object({
     question: z.string().trim().min(5).max(3000),
-    topics: z.array(z.object({ id: z.string().max(60), title: z.string().max(200), sourceText: z.string().min(20).max(5000) })).min(1).max(80),
+    topics: z.array(z.object({ id: z.string().max(60), title: z.string().max(200), sourceText: z.string().min(20).max(8000) })).min(1).max(80),
   }),
   material: (b) => [b.question, ...b.topics.map((t) => t.sourceText)],
   async run({ question, topics }) {

@@ -2,13 +2,14 @@
 // The request and response shapes match Vercel's, so the same files work there too.
 import coach from '../api/coach.js'
 import outline from '../api/outline.js'
+import pages from '../api/pages.js'
 import past from '../api/past.js'
 import questions from '../api/questions.js'
 import style from '../api/style.js'
 import teach from '../api/teach.js'
 import transcribe from '../api/transcribe.js'
 
-const ROUTES = { coach, outline, past, questions, style, teach, transcribe }
+const ROUTES = { coach, outline, pages, past, questions, style, teach, transcribe }
 const MAX_BODY = 4_400_000
 
 async function readJson(req) {

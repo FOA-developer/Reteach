@@ -6,7 +6,7 @@ import { squash } from './text.js'
 // Counts live in memory. That is enough for one server. On serverless hosting each
 // copy counts separately, so the spending limit in the Claude Console is the real cap.
 const WINDOW_MS = 10 * 60_000
-const MAX_PER_WINDOW = 150 // generous, because a whole campus can share one address
+const MAX_PER_WINDOW = 300 // generous, because a whole campus can share one address
 const hits = new Map()
 let day = ''
 let usedToday = 0
