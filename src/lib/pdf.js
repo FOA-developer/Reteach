@@ -1,5 +1,6 @@
-import { pageMark } from '../../shared/source.js'
+import { figureText, pageMark, pictureMark } from '../../shared/source.js'
 import { callApi } from './api.js'
+import { shrinkPhoto } from './photos.js'
 
 export const MAX_PAGES = 600
 export const MAX_PDF_MB = 100
@@ -169,15 +170,62 @@ export async function readPages(doc, first, last, say = () => {}, patiently = (w
   return { text, empty, unread: unread.sort((a, b) => a - b) }
 }
 
-// Reads a short PDF in one go, for past questions.
-export async function readShortPdf(file, say = () => {}, maxPages = 60) {
+const toBlob = (base64) => new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+
+// Past questions: every page is looked at and its picture kept, because a question
+// often can't be answered without its drawing.
+async function lookAt(items, say) {
+  const batches = []
+  for (let i = 0; i < items.length; i += 3) batches.push(items.slice(i, i + 3))
+  let done = 0
+  let unread = 0
+  await eachLimit(batches, 3, async (batch) => {
+    const ask = () => callApi('pages', { pages: batch.map((p) => ({ page: p.page, text: p.text.slice(0, 8000), image: p.image })) })
+    try {
+      const { pages } = await ask().catch(ask)
+      for (const seen of pages) {
+        const p = items[seen.page - 1]
+        if (!p.text.trim()) p.text = seen.text
+        p.figures = seen.figures
+      }
+    } catch (err) {
+      // The words and the picture are still kept if a typed page can't be looked at.
+      if (!err.unusable || batch.some((p) => !p.text.trim())) throw err
+      unread += batch.length
+    }
+    done += batch.length
+    say(`Looking for drawings: ${done} of ${items.length} pages`)
+  })
+  const pictures = new Map()
+  const text = items.filter((p) => p.text.trim() || p.figures.length).map((p) => {
+    const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12)
+    pictures.set(id, toBlob(p.image))
+    return [pictureMark(id), p.text.trim(), ...p.figures.map((f) => `\n${figureText(f)}`)].join('\n')
+  }).join('\n\n')
+  if (!text) throw new Error('We couldn’t find anything to read. Try a brighter, straighter photo or another copy.')
+  return { text, pictures, unread, figures: items.reduce((n, p) => n + p.figures.length, 0) }
+}
+
+export async function readPastPdf(file, say, maxPages = 60) {
   const doc = await openFile(file)
   try {
     if (doc.numPages > maxPages) throw new Error(`This PDF has ${doc.numPages} pages. For past questions, please use one with up to ${maxPages}.`)
-    const { text, empty } = await readPages(doc, 1, doc.numPages, say)
-    if (empty) throw new Error('We couldn’t find anything to read in this PDF.')
-    return text
+    const items = []
+    for (let n = 1; n <= doc.numPages; n++) {
+      say(`Reading page ${n} of ${doc.numPages}`)
+      const page = await doc.getPage(n)
+      items.push({ page: n, text: linesToText(await pageLines(page)), image: await pagePicture(page), figures: [] })
+      page.cleanup()
+    }
+    return await lookAt(items, say)
   } finally {
     await doc.loadingTask.destroy()
   }
+}
+
+export async function readPastPhotos(files, say) {
+  say('Reading your photos…')
+  const items = []
+  for (const file of files) items.push({ page: items.length + 1, text: '', image: (await shrinkPhoto(file, 1500, 1_150_000)).data, figures: [] })
+  return lookAt(items, say)
 }

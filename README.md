@@ -30,7 +30,7 @@ The request limits are counted in memory, so on serverless hosting each copy cou
 
 ## Accounts
 
-1. Make a Supabase project. Paste `supabase/schema.sql` into its SQL editor and run it once. Then do the same with `supabase/update-1.sql`, which adds private storage for original PDFs, and `supabase/update-2.sql`, which lets long PDFs be read a part at a time.
+1. Make a Supabase project. Paste `supabase/schema.sql` into its SQL editor and run it once. Then do the same with `supabase/update-1.sql`, which adds private storage for original PDFs, and `supabase/update-2.sql`, which lets long PDFs be read a part at a time. Last, run `supabase/update-3.sql`, which allows pictures of past question pages. If you ever run update 1 again, run 2 and 3 again after it.
 2. Put the project URL and the publishable key (`sb_publishable_...`) in `.env.local`. The secret key is not used.
 3. Under Auth, URL Configuration, set the Site URL to your live address, so links in emails (new accounts, password resets) open your site.
 4. Under Auth, choose whether new accounts must confirm their email. Supabase's built-in email sends only 2 messages an hour, so for a demo either turn confirmation off or connect your own email service.

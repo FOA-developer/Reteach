@@ -13,7 +13,7 @@ const Marking = z.object({
 // Prepares one real past question for practice, using only the student's own notes.
 export default route({
   input: z.object({
-    question: z.string().trim().min(5).max(3000),
+    question: z.string().trim().min(5).max(9000),
     topics: z.array(z.object({ id: z.string().max(60), title: z.string().max(200), sourceText: z.string().min(20).max(8000) })).min(1).max(80),
   }),
   material: (b) => [b.question, ...b.topics.map((t) => t.sourceText)],
@@ -25,6 +25,7 @@ export default route({
       schema: Marking,
       system: `Prepare marking points for one real past exam question, using only the material.
 If the material does not cover the main part of the question, set covered to false and give no points. Do not use outside knowledge.
+- A drawing, table or code that belongs to the question is written out inside it, such as "[Diagram: ...]". Treat it as given. Work out the answer from it with the methods in the material, and make each step or result a point. This counts as covered when the material explains the method.
 - Give only the points this question asks for. Leave out other facts, even true ones on the same topic.
 - If it asks for an example, the point is "Gives a suitable example of ...". Never comment on the material inside a point.`,
       content: `${near.map((t, i) => `<material topic="${i}">\n${t.title}\n${t.sourceText}\n</material>`).join('\n')}\n<question>\n${question}\n</question>`,

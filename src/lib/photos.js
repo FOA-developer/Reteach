@@ -1,5 +1,5 @@
 // Shrinks a photo in the browser and returns it ready to send.
-export async function shrinkPhoto(file, maxSide = 1500) {
+export async function shrinkPhoto(file, maxSide = 1500, maxLength = 1_400_000) {
   let bitmap
   try {
     bitmap = await createImageBitmap(file)
@@ -17,7 +17,7 @@ export async function shrinkPhoto(file, maxSide = 1500) {
   bitmap.close()
   for (const quality of [0.8, 0.6, 0.4]) {
     const data = canvas.toDataURL('image/jpeg', quality).split(',')[1]
-    if (data.length < 1_400_000) return { mediaType: 'image/jpeg', data }
+    if (data.length < maxLength) return { mediaType: 'image/jpeg', data }
   }
   throw new Error('That photo is too large. Try a closer photo of one page.')
 }

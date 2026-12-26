@@ -1,4 +1,5 @@
-// Keeps the original PDFs, so a card can open the exact page it came from.
+// Keeps the original PDFs, so a card can open the exact page it came from, and
+// pictures of past question pages, so drawings stay with their question.
 // With accounts they go in a private Supabase folder. Without, they stay in this browser.
 import { openPdf } from './pdf.js'
 import { supabase } from './supabase.js'
@@ -33,24 +34,28 @@ async function userFolder() {
 
 // Kept on this device first, so nothing is lost if the tab closes during a slow upload.
 // Returns "saved", or "device" when it could not be put in the student's account.
-export async function savePdf(id, file) {
-  const here = await local('readwrite', (s) => s.put(file, id)).then(() => true, (err) => { console.error(err); return false })
+export const savePdf = (id, file) => save(id, `${id}.pdf`, file)
+export const savePicture = (id, file) => save(`${id}.jpg`, `${id}.jpg`, file)
+async function save(key, name, file) {
+  const here = await local('readwrite', (s) => s.put(file, key)).then(() => true, (err) => { console.error(err); return false })
   if (!supabase) { if (here) return 'saved'; throw new Error('no space on this device') }
-  const { error } = await supabase.storage.from(BUCKET).upload(`${await userFolder()}/${id}.pdf`, file, { contentType: 'application/pdf', upsert: true })
+  const { error } = await supabase.storage.from(BUCKET).upload(`${await userFolder()}/${name}`, file, { contentType: file.type || 'application/pdf', upsert: true })
   if (error) {
     console.error(error)
     if (here) return 'device'
     throw error
   }
-  if (here) await local('readwrite', (s) => s.delete(id)).catch(console.error)
+  if (here) await local('readwrite', (s) => s.delete(key)).catch(console.error)
   return 'saved'
 }
 
-export async function getFile(id) {
-  const here = await local('readonly', (s) => s.get(id)).catch(() => null)
+export const getFile = (id) => load(id, `${id}.pdf`)
+export const getPicture = (id) => load(`${id}.jpg`, `${id}.jpg`)
+async function load(key, name) {
+  const here = await local('readonly', (s) => s.get(key)).catch(() => null)
   if (here) return here
   if (!supabase) throw new Error('missing file')
-  const { data, error } = await supabase.storage.from(BUCKET).download(`${await userFolder()}/${id}.pdf`)
+  const { data, error } = await supabase.storage.from(BUCKET).download(`${await userFolder()}/${name}`)
   if (error) throw error
   return data
 }
@@ -78,11 +83,15 @@ export async function clearDevice() {
 
 export async function removePdfs(ids) {
   ids.forEach(closeFile)
-  if (!ids.length) return
-  await Promise.all(ids.map((id) => local('readwrite', (s) => s.delete(id))))
+  await remove(ids, ids.map((id) => `${id}.pdf`))
+}
+export const removePictures = (ids) => remove(ids.map((id) => `${id}.jpg`), ids.map((id) => `${id}.jpg`))
+async function remove(keys, names) {
+  if (!keys.length) return
+  await Promise.all(keys.map((key) => local('readwrite', (s) => s.delete(key))))
   if (!supabase) return
   const folder = await userFolder()
-  const { error } = await supabase.storage.from(BUCKET).remove(ids.map((id) => `${folder}/${id}.pdf`))
+  const { error } = await supabase.storage.from(BUCKET).remove(names.map((name) => `${folder}/${name}`))
   if (error) throw error
 }
 

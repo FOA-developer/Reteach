@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { picturesIn } from '../../shared/source.js'
 import { callApi } from '../lib/api.js'
+import { savePicture } from '../lib/fileStore.js'
 import { styleSummary } from '../lib/engine.js'
 import { useStore } from '../lib/store.jsx'
+import { PagePictures } from '../ui/Picture.jsx'
 import TextSource from '../ui/TextSource.jsx'
 import { Button, ErrorNote, Field, inputClass, LinkButton, Loading, Origin, RichText, Sheet, StepHeading } from '../ui/ui.jsx'
 
@@ -14,7 +17,7 @@ function StyleCard({ style }) {
       {s.lowConfidence && <p className="font-bold">This is from only {s.total} {s.total === 1 ? 'question' : 'questions'}, so treat it as a rough guide. Five or more works better.</p>}
       <p>{style.structure} {style.difficulty}</p>
       {s.verbs.length > 0 && <p><span className="font-bold">Words they use most:</span> {s.verbs.map((v) => `${v.verb} (${v.count})`).join(', ')}</p>}
-      <details><summary className="min-h-11 py-2 font-bold">See the {s.total} questions we counted</summary><ol className="list-decimal space-y-2 py-2 pl-6">{style.questions.map((q, i) => <li key={i} className="whitespace-pre-line">{q.text}</li>)}</ol></details>
+      <details><summary className="min-h-11 py-2 font-bold">See the {s.total} questions we counted</summary><ol className="list-decimal space-y-2 py-2 pl-6">{style.questions.map((q, i) => <li key={i} className="whitespace-pre-line">{q.text}{q.figures?.length > 0 && <span className="block font-bold">With its drawing</span>}</li>)}</ol></details>
       <Origin origin={style.origin} />
     </Sheet>
   )
@@ -69,12 +72,18 @@ export default function Style({ course, adding = false }) {
   const [editing, setEditing] = useState(!course.style || (adding && !sample))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState('')
+  // Pictures wait here until the questions are saved, so cancelling leaves nothing behind.
+  const pending = useRef(new Map())
+  const pictures = picturesIn(text)
 
   async function learn() {
     setBusy(true)
     setError('')
     try {
       const style = await callApi('style', { text })
+      const results = await Promise.all(pictures.filter((id) => pending.current.has(id)).map((id) => savePicture(id, pending.current.get(id)).catch((err) => { console.error(err); return null })))
+      setWarning(results.includes(null) ? 'Some page pictures could not be saved, so those questions show their drawings in words.' : results.includes('device') ? 'The page pictures could not be saved to your account, so they show on this device only, until you log out.' : '')
       change('style', { courseId: course.id, text, style })
       setEditing(false)
     } catch (err) { setError(err.message) } finally { setBusy(false) }
@@ -87,9 +96,10 @@ export default function Style({ course, adding = false }) {
           {sample ? (
             <Sheet><h2 className="mb-3 text-xl">Past questions in this sample</h2><p className="whitespace-pre-line">{course.pastQuestions}</p></Sheet>
           ) : (
-            <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={30_000} pdf />
+            <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={60_000} onPictures={(found) => found.forEach((blob, id) => pending.current.set(id, blob))} />
           )}
           {course.style && !sample && <p>The questions you already added are in the box. New ones from a PDF or photos go after them, and you can type or paste too.</p>}
+          {!sample && pictures.length > 0 && <section className="space-y-2"><h2 className="text-xl">Page pictures we’re keeping</h2><PagePictures small ids={pictures} pending={pending.current} /><p className="text-soft">Leave the [[Page picture]] lines in the box. They link each question to its page.</p></section>}
           {error && <ErrorNote onRetry={learn}>{error}</ErrorNote>}
           <div className="flex flex-wrap gap-3">
             <Button disabled={text.trim().length < 15} onClick={learn}>{course.style ? 'Save the questions' : 'Find the style'}</Button>
@@ -98,6 +108,7 @@ export default function Style({ course, adding = false }) {
         </>
       ) : (
         <>
+          {warning && <ErrorNote>{warning}</ErrorNote>}
           <StyleCard style={course.style} />
           {!sample && <Button kind="secondary" onClick={() => setEditing(true)}>Add more past questions</Button>}
           {course.topics.length > 0 && <Sheet className="space-y-3"><h2 className="text-xl">Try the real ones</h2><p>Pick a past question and answer it. We mark it and show the correct answer for anything you miss.</p><LinkButton to={`course/${course.id}/past`}>Practise the past questions</LinkButton></Sheet>}

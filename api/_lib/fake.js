@@ -24,10 +24,11 @@ export function fakeReply(task, content) {
     }
   }
   if (task === 'style') {
-    const lines = text.split('\n').filter((l) => l.trim().length > 14 && !l.startsWith('<'))
+    const lines = text.split('<figures>')[0].split('\n').filter((l) => l.trim().length > 14 && !l.startsWith('<') && !l.startsWith('['))
+    const figures = [...text.matchAll(/^\[Figure (\d+)\] on page/gm)].map((m) => Number(m[1]))
     return {
-      questions: lines.map((l) => ({
-        text: l, type: /distinguish|compare|difference/i.test(l) ? 'compare' : /define|what is/i.test(l) ? 'define' : 'explain',
+      questions: lines.map((l, i) => ({
+        figures: i === 0 ? figures : [], text: l, type: /distinguish|compare|difference/i.test(l) ? 'compare' : /define|what is/i.test(l) ? 'define' : 'explain',
         verb: /[a-z]{4,}/i.exec(l)?.[0].toLowerCase() ?? '', parts: /\(b\)/.test(l) ? 2 : 1, marks: Number(/(\d+) marks/.exec(l)?.[1]) || null,
       })),
       structure: 'Practice text: how the questions are built.', difficulty: 'Practice text: the thinking they need.',

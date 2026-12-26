@@ -18,7 +18,7 @@ const Marking = z.object({
 // hintLevel 0 marks an answer. Levels 1 to 4 climb the hint ladder.
 export default route({
   input: z.object({
-    question: z.string().trim().min(5).max(3000),
+    question: z.string().trim().min(5).max(9000),
     markingPoints: z.array(z.string().max(600)).min(1).max(8),
     answer: z.string().max(6000),
     hintLevel: z.number().int().min(0).max(4),
@@ -36,7 +36,7 @@ Marking points:\n${markingPoints.map((p, i) => `[${i}] ${p}`).join('\n')}
         task: 'answer', maxTokens: 2500, schema: ModelAnswer,
         content: content.slice(0, content.indexOf('<student_answer>')),
         system: `Answer the exam question yourself, as a strong student would in the exam hall.
-- Use only facts from the material. Make every marking point.
+- Use only facts from the material and what the question itself gives, including any drawing written out in it. Make every marking point.
 - If the question wants an example and the material has none, give a simple everyday one and write (own example) after it.
 - "answer" holds the answer and nothing else: no advice, plan or comments.`,
         check(out) { if (!out.answer.trim()) throw new Error('the answer was empty'); return out },

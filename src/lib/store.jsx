@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SAMPLE_COURSE } from '../../shared/sample.js'
+import { picturesIn } from '../../shared/source.js'
 import { DEFAULT_PROFILE } from './engine.js'
-import { clearDevice, removeAllPdfs, removePdfs, savePdf } from './fileStore.js'
+import { clearDevice, removeAllPdfs, removePdfs, removePictures, savePdf } from './fileStore.js'
 import { cloudRepo, localRepo, sampleStore } from './repo.js'
 import { supabase } from './supabase.js'
 
@@ -113,6 +114,12 @@ export function StoreProvider({ children }) {
     if (type === 'addMaterial') value = withOffset(value)
     const removed = type === 'removeCourse' ? stateRef.current.courses.find((c) => c.id === courseId)?.materials.filter((m) => m.kind === 'pdf').map((m) => m.id) : type === 'removeMaterial' ? [value.materialId] : []
     if (removed?.length) removePdfs(removed).catch((err) => console.error('file not removed:', err))
+    // Pictures go when their course goes, or when their page is taken out of the past questions.
+    if (type === 'removeCourse' || type === 'style') {
+      const kept = new Set(type === 'style' ? picturesIn(value.text) : [])
+      const gone = picturesIn(stateRef.current.courses.find((c) => c.id === courseId)?.pastQuestions ?? '').filter((id) => !kept.has(id))
+      removePictures(gone).catch((err) => console.error('pictures not removed:', err))
+    }
     const next = apply(stateRef.current, { type, value })
     stateRef.current = next
     setState(next)

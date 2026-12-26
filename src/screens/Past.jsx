@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { closestTopics, squash } from '../../shared/source.js'
+import { closestTopics, figureText, squash } from '../../shared/source.js'
 import { callApi } from '../lib/api.js'
 import { useStore } from '../lib/store.jsx'
 import { Question } from '../ui/Exam.jsx'
@@ -24,8 +24,12 @@ export default function Past({ course }) {
   async function open(index, run = false) {
     if (index >= questions.length) return setState({ phase: 'list', finished: true })
     setState({ phase: 'loading' })
+    // The AI gets each drawing in words. The student sees the page itself.
+    const { text, figures = [], pictures = [] } = questions[index]
+    const full = [text, ...figures.map(figureText)].join('\n\n').slice(0, 9000)
     try {
-      const question = await callApi('past', { question: questions[index].text, topics: closestTopics(questions[index].text, course.topics, 12).map((t) => ({ id: t.id, title: t.title, sourceText: t.sourceText })) })
+      const found = await callApi('past', { question: full, topics: closestTopics(full, course.topics, 12).map((t) => ({ id: t.id, title: t.title, sourceText: t.sourceText })) })
+      const question = { ...found, shown: text, figures, pictures }
       setState({ phase: 'question', index, run, question, startedAt: new Date().toISOString() })
     } catch (err) { setState({ phase: 'problem', index, run, error: err.message }) }
   }
@@ -77,6 +81,7 @@ export default function Past({ course }) {
             <li key={i}>
               <button type="button" onClick={() => open(i)} className="block w-full px-5 py-4 text-left -outline-offset-3 hover:bg-wash">
                 <span className="whitespace-pre-line break-words"><Inline text={q.text} /></span>
+                {q.figures?.length > 0 && <span className="mt-1 block text-soft">With its drawing</span>}
                 {r && <span className="mt-1 block font-bold">{r.correct ? '● Answered well' : r.correct === false ? '◐ Go again' : '✓ Tried'}{r.total ? `, ${r.hit} of ${r.total} points` : ''}</span>}
               </button>
             </li>

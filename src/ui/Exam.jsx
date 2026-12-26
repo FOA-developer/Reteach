@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { callApi } from '../lib/api.js'
 import { materialFor, segmentsOf } from '../lib/engine.js'
 import { WhyThis } from '../screens/Style.jsx'
+import { QuestionPictures } from './Picture.jsx'
 import { SourceLink } from './Source.jsx'
 import { Button, ErrorNote, Field, inputClass, LinkButton, Loading, Origin, QuestionText, RichText, Sheet, StepHeading } from './ui.jsx'
 
@@ -68,7 +69,8 @@ export function Question({ course, question, number, total, offerTimer, onAttemp
     <div className="space-y-5">
       <p className="font-bold text-soft">{label ?? `Exam practice, question ${number} of ${total}`}</p>
       <Sheet className="space-y-3">
-        <QuestionText text={question.question} />
+        <QuestionText text={question.shown ?? question.question} />
+        <QuestionPictures question={question} />
         {question.marks && <p className="text-soft">Worth {question.marks} marks</p>}
         <WhyThis question={question} />
       </Sheet>

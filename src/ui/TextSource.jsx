@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
-import { withoutPageMarks } from '../../shared/source.js'
 import { callApi } from '../lib/api.js'
-import { readShortPdf } from '../lib/pdf.js'
+import { readPastPdf, readPastPhotos } from '../lib/pdf.js'
 import { shrinkPhoto } from '../lib/photos.js'
 import { ErrorNote, Field, inputClass } from './ui.jsx'
 
@@ -16,8 +15,9 @@ export function FilePicker({ label, accept, multiple = false, disabled, onFiles,
 }
 
 // Paste text, or fill the box from photos or a PDF. The student always sees the
-// text and can correct it before anything is done with it.
-export default function TextSource({ label, hint, value, onChange, limit, pdf = false }) {
+// text and can correct it before anything is done with it. With onPictures, it reads
+// past questions: PDFs are allowed too, and each page's picture is handed back.
+export default function TextSource({ label, hint, value, onChange, limit, onPictures }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
@@ -32,8 +32,17 @@ export default function TextSource({ label, hint, value, onChange, limit, pdf = 
     onChange(all.slice(0, limit))
     setNote(all.length > limit ? 'Only part of it fits, so the end was left out. Check the text below.' : message)
   }
-  const usePdf = ([file]) => run(async () => add(withoutPageMarks(await readShortPdf(file, setBusy)), 'Check the text below.'))
+  function addPast({ text, pictures, unread, figures }) {
+    if (value.length + text.length + 2 > limit) throw new Error('There isn’t enough room for all of this, so nothing was added. Try fewer pages at a time.')
+    onPictures(pictures)
+    add(text, `${figures ? `We found ${figures} ${figures === 1 ? 'drawing, table or piece of code' : 'drawings, tables or pieces of code'}. ` : ''}The page pictures are kept with the questions. Check the text below.${unread ? ` We couldn’t describe the drawings on ${unread} of the pages, but their pictures are kept.` : ''}`)
+  }
+  const usePdf = ([file]) => run(async () => addPast(await readPastPdf(file, setBusy)))
   const usePhotos = (files) => run(async () => {
+    if (onPictures) {
+      if (files.length > 10) throw new Error('Please add up to 10 photos at a time.')
+      return addPast(await readPastPhotos(files, setBusy))
+    }
     if (files.length > 3) throw new Error('Please add up to 3 photos at a time.')
     setBusy('Reading your photos…')
     const images = await Promise.all(files.map((f) => shrinkPhoto(f)))
@@ -42,7 +51,7 @@ export default function TextSource({ label, hint, value, onChange, limit, pdf = 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3">
-        {pdf && <FilePicker label="Choose a PDF" accept="application/pdf,.pdf" disabled={Boolean(busy)} onFiles={usePdf} />}
+        {onPictures && <FilePicker label="Choose a PDF" accept="application/pdf,.pdf" disabled={Boolean(busy)} onFiles={usePdf} />}
         <FilePicker label="Add photos" accept="image/*" multiple disabled={Boolean(busy)} onFiles={usePhotos} />
       </div>
       <div role="status">{busy && <p className="font-bold">{busy}</p>}{note && <p>{note}</p>}</div>

@@ -13,3 +13,4 @@ dist/
 public/pdfjs/
 
 BUILD_SPEC
+tests/

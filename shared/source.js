@@ -74,3 +74,51 @@ export function closestTopics(question, topics, count = 6) {
   }
   return topics.map((t, i) => ({ t, i, s: score(t) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, count).map((x) => x.t)
 }
+
+// Past questions. Each page starts with a line naming its saved picture, and each
+// drawing is a "[Diagram: title]" line with its description below, up to a blank line.
+const PICTURE_MARK = /^\[\[Page picture ([a-f0-9]{12})\]\]$/
+export const pictureMark = (id) => `[[Page picture ${id}]]`
+export const picturesIn = (text) => [...new Set([...String(text).matchAll(/^\[\[Page picture ([a-f0-9]{12})\]\]$/gm)].map((m) => m[1]))]
+export const figureText = (f) => `[${f.kind}: ${f.title}]\n${f.content.replace(/\n\s*\n/g, '\n').trim()}`
+
+// Splits the text into pages, with drawings kept apart from the words around them.
+// "body" holds the words, with [Figure n] where each drawing sits.
+export function parsePast(text) {
+  const pages = [{ picture: null, lines: [] }]
+  const figures = []
+  let figure = null
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd()
+    const mark = PICTURE_MARK.exec(line)
+    if (mark) { figure = null; pages.push({ picture: mark[1], lines: [] }); continue }
+    const tag = /^\[(Diagram|Chart|Table|Code|Formula|Picture): (.*?)\]?$/.exec(line)
+    if (tag) {
+      figure = { kind: tag[1], title: tag[2], content: '', page: pages.length - 1 }
+      pages.at(-1).lines.push(`[Figure ${figures.length}]`)
+      figures.push(figure)
+    } else if (figure && line.trim()) figure.content += `${figure.content ? '\n' : ''}${line}`
+    else { figure = null; pages.at(-1).lines.push(line) }
+  }
+  return { pages: pages.map((p) => ({ picture: p.picture, body: p.lines.join('\n').trim() })), figures }
+}
+
+// Finds a copied question in the source words. Labels from a drawing can sit in the
+// middle of a PDF's text, so a longer question may have a few extra words between its own.
+export function locate(question, source) {
+  const n = question.length
+  if (!n) return null
+  let best = null
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] !== question[0]) continue
+    let at = i
+    let hits = 1
+    for (let k = 1; k < n; k++) {
+      const next = source.indexOf(question[k], at + 1)
+      if (next > 0 && next - at <= 40) { at = next; hits++ }
+    }
+    if (hits === n && at - i === n - 1) return { start: i, end: at }
+    if (n >= 8 && hits / n >= 0.9 && at - i <= n * 1.5 + 60 && (!best || hits > best.hits || (hits === best.hits && at - i < best.end - best.start))) best = { start: i, end: at, hits }
+  }
+  return best
+}
