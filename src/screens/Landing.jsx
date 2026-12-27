@@ -13,12 +13,12 @@ export default function Landing() {
           <LinkButton to={profile.surveyDone ? 'course/sample' : 'survey/sample'}>Try the sample course</LinkButton>
           <LinkButton kind="secondary" to={start}>{user ? 'Go to my courses' : 'Start with my notes'}</LinkButton>
         </div>
-        <p className="text-soft">The sample course needs no account.</p>
+        <p className="text-soft">The sample is a Data Structures and Algorithms course, with diagrams, code and past questions. It needs no account.</p>
       </div>
       <figure className="rounded-lg border border-rule bg-sheet p-5 sm:p-7">
-        <p className="text-soft line-through decoration-2">Interference means other memories get in the way of recall.</p>
+        <p className="text-soft line-through decoration-2">To relax an edge, set dist[v] to dist[u] + w if that is smaller.</p>
         <p className="my-4 text-lg font-bold"><span className="highlight">That one didn’t land, so here’s an example instead.</span></p>
-        <p className="reading">You get a new phone number but keep giving the old one. The old number is blocking the new: that is <strong>interference</strong>.</p>
+        <p className="reading">The library is 6 minutes away. Then you learn the café is 1 minute away, and the library is 2 minutes from there. 1 + 2 beats 6, so you write 3. That is <strong>relaxing</strong> an edge.</p>
         <figcaption className="mt-4 text-soft">Every change is marked and explained, and every card shows which part of your notes it came from.</figcaption>
       </figure>
       <p className="max-w-[60ch]">Built first for students with ADHD, and useful to anyone who finds it hard to start, stay with it, or remember it. We never ask for a diagnosis.</p>

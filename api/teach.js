@@ -93,9 +93,11 @@ Questions already asked: ${previousQuestions.join(' | ') || 'none'}`,
     for (const i of focusBlocks) if (hasFigure(segments[i].text) && !used.includes(i)) used.push(i)
     return finish(lesson, lesson.correctOption.trim(), lesson.wrongOptions, method, topic, used)
   },
-  prepared({ topic, method }) {
-    const sample = SAMPLE_TOPICS.find((t) => t.sourceText === topic.segments[0].text)
-    const lesson = sample && PREPARED_LESSONS[sample.id][method]
-    return lesson ? finish(lesson, lesson.options[0], lesson.options.slice(1), method, topic, [0]) : null
+  prepared({ topic, focus, method }) {
+    const sample = SAMPLE_TOPICS.find((t) => t.segments[0].text === topic.segments[0].text)
+    if (!sample) return null
+    const card = Math.max(0, sample.parts.findIndex((p) => p.title === focus?.title))
+    const lesson = PREPARED_LESSONS[sample.id][card][method]
+    return finish(lesson, lesson.options[0], lesson.options.slice(1), method, topic, sample.parts[card].segments)
   },
 })

@@ -2,6 +2,7 @@
 // pictures of past question pages, so drawings stay with their question.
 // With accounts they go in a private Supabase folder. Without, they stay in this browser.
 import { openPdf } from './pdf.js'
+import { SAMPLE_MATERIAL, SAMPLE_PICTURE } from '../../shared/sample.js'
 import { supabase } from './supabase.js'
 
 const BUCKET = 'materials'
@@ -51,7 +52,14 @@ async function save(key, name, file) {
 
 export const getFile = (id) => load(id, `${id}.pdf`)
 export const getPicture = (id) => load(`${id}.jpg`, `${id}.jpg`)
+// The sample course's files are part of the site, not the student's.
+const SAMPLE_FILES = { [`${SAMPLE_MATERIAL}.pdf`]: 'sample.pdf', [`${SAMPLE_PICTURE}.jpg`]: 'sample-question.jpg' }
 async function load(key, name) {
+  if (SAMPLE_FILES[name]) {
+    const res = await fetch(import.meta.env.BASE_URL + SAMPLE_FILES[name])
+    if (!res.ok) throw new Error('missing sample file')
+    return res.blob()
+  }
   const here = await local('readonly', (s) => s.get(key)).catch(() => null)
   if (here) return here
   if (!supabase) throw new Error('missing file')

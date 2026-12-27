@@ -3,7 +3,7 @@
 import { DEFAULT_PROFILE } from './engine.js'
 
 const LOCAL_KEY = 'reteach.v1'
-const SAMPLE_KEY = 'reteach.sample.v1'
+const SAMPLE_KEY = 'reteach.sample.v2' // raise this when the sample course changes
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)) } catch { return null }

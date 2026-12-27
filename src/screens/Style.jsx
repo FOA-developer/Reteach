@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { picturesIn } from '../../shared/source.js'
+import { parsePast, picturesIn } from '../../shared/source.js'
 import { callApi } from '../lib/api.js'
 import { savePicture } from '../lib/fileStore.js'
 import { styleSummary } from '../lib/engine.js'
@@ -94,7 +94,7 @@ export default function Style({ course, adding = false }) {
       {busy ? <Loading>Reading the questions and labelling each one…</Loading> : editing || !course.style ? (
         <>
           {sample ? (
-            <Sheet><h2 className="mb-3 text-xl">Past questions in this sample</h2><p className="whitespace-pre-line">{course.pastQuestions}</p></Sheet>
+            <Sheet><h2 className="mb-3 text-xl">Past questions in this sample</h2><div className="space-y-4">{parsePast(course.pastQuestions).pages.map((p, i) => <div key={i} className="space-y-3"><p className="whitespace-pre-line">{p.body.replace(/\s*\[Figure \d+\]/g, '')}</p>{p.picture && <PagePictures ids={[p.picture]} />}</div>)}</div></Sheet>
           ) : (
             <TextSource label="Past questions" hint="One after another. Five or more gives a clearer picture." value={text} onChange={setText} limit={60_000} onPictures={(found) => found.forEach((blob, id) => pending.current.set(id, blob))} />
           )}

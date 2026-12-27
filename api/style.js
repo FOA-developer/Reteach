@@ -67,7 +67,7 @@ export default route({
   },
   prepared: () => ({
     questions: SAMPLE_PAST_QUESTIONS,
-    structure: 'Most questions ask for a difference between two ideas, then want an example or a judgement.',
-    difficulty: 'You need to use the ideas, not only repeat a definition.',
+    structure: 'Most questions give a small tree, array, graph or table and ask you to work through it.',
+    difficulty: 'You need to carry out each step yourself, not only describe the method.',
   }),
 })

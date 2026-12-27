@@ -136,7 +136,7 @@ export const segmentsOf = (topic) => (topic.segments?.length ? topic.segments : 
 // Counts come from the labelled questions, never from the AI's own totals.
 const TYPE_PHRASE = {
   compare: 'ask you to compare two things', define: 'ask for a definition', explain: 'ask you to explain something',
-  apply: 'give you a situation to apply ideas to', list: 'ask you to list things', discuss: 'ask you to discuss or argue',
+  apply: 'ask you to work through a given case', list: 'ask you to list things', discuss: 'ask you to discuss or argue',
   calculate: 'ask you to calculate something', other: 'use another format',
 }
 export function styleSummary(style) {

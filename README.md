@@ -48,7 +48,7 @@ On a Node server: `npm run build`, then `npm start` (uses `PORT`, or 3000). The 
 - `api/outline.js` splits each lecture into topics and cards. Every card keeps the page it came from, and the app lists pages it made nothing from.
 - `src/lib/plan.js` works the study plan out fresh from today, so a missed day just moves forward.
 - `api/` holds the AI calls. Each reply is checked against a schema and retried once.
-- `shared/sample.js` is the sample course.
+- `shared/sample.js` is the sample course. `public/sample.pdf` holds the same notes as pages, so change both together.
 
 ## AI use
 
