@@ -2,6 +2,10 @@
 
 Upload your lecture notes and your lecturer's past questions. Get short study sessions that change when you struggle, ending in practice written the way your lecturer writes. Built first for students with ADHD, useful to anyone.
 
+**Live demo:** https://reteachmeee.vercel.app/
+
+Choose **Try the sample course** to use it without an account.
+
 ## Run it
 
 Needs Node 22 or newer.
